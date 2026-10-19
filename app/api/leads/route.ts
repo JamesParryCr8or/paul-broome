@@ -90,8 +90,11 @@ export async function POST(request: Request) {
         }
         const appOrigin = process.env.APP_ORIGIN || new URL(request.url).origin;
         const resumeUrl = diagnosticResumeUrl(appOrigin, lead);
+        // Direct sync already updates this contact and enrols its workflows.
+        // Sending the same assessment to an inbound CRM webhook can rewrite its
+        // name a second time through the webhook workflow.
         const deliveries = await Promise.allSettled([
-          hasWebhook ? sendGhlWebhook('assessment.completed', {
+          hasWebhook && !hasDirectSync ? sendGhlWebhook('assessment.completed', {
             submission_id:lead.id,status:'completed',first_name:lead.name.trim().split(/\s+/)[0],full_name:lead.name,
             company:lead.company,email:lead.email,phone:lead.phone,marketing_consent:lead.marketing,
             enquiry_consent:lead.consent,lead_score:assessment.score,lead_tier:assessment.tier,lead_route:assessment.route,
