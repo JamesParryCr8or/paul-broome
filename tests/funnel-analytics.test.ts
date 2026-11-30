@@ -29,3 +29,19 @@ test('retries, late views, conditional steps and active sessions do not inflate 
     assert.equal(eventSchema.safeParse({ ...answer, email: 'person@example.com' }).success, false);
   } finally { db.close(); }
 });
+
+test('homepage exposures keep their original version on retries and legacy sessions stay separate', async () => {
+  const db = createClient({ url: 'file::memory:' });
+  try {
+    await db.executeMultiple(readFileSync('database/funnel_analytics.sql', 'utf8'));
+    for (const version of [undefined, 'pipeline-review-a', 'pipeline-review-b'] as const) {
+      const session = crypto.randomUUID();
+      await writeProgress(db, { session, event: 'session_start', journey: 'homepage', version });
+      await writeProgress(db, { session, event: 'question_answer', question: 'sector', journey: 'homepage' });
+      if (version === 'pipeline-review-b') await writeProgress(db, { session, event: 'funnel_complete', journey: 'homepage', version });
+    }
+    const result = await db.execute('SELECT funnel_version, count(*), count(completed_at) FROM session_analytics GROUP BY funnel_version ORDER BY funnel_version');
+    assert.deepEqual(result.rows.map(row => Array.from(row)), [['1',1,0],['pipeline-review-a',1,0],['pipeline-review-b',1,1]]);
+    assert.equal(eventSchema.safeParse({ session: crypto.randomUUID(), journey: 'squeeze', version: 'pipeline-review-b', event: 'session_start' }).success, false);
+  } finally { db.close(); }
+});

@@ -14,6 +14,7 @@ import {
 import { assess, questions, type Answers, type QuestionId } from '@/lib/quiz';
 import { trackLeadOnce } from '@/lib/lead-tracking';
 import { recordProgress } from '@/lib/browser-analytics';
+import type { HeroArm } from '@/lib/homepage-test';
 
 type View = 'intro' | 'squeeze' | 'name' | 'company' | 'quiz' | 'contact' | 'phone-verify' | 'booking';
 type Result = { preview: boolean; route: 'training'; score: number; tier: string; nextStepUrl?: string };
@@ -141,7 +142,7 @@ function RevenueLeakGraphic() {
   );
 }
 
-function SocialProof({ onStart }: { onStart: () => void }) {
+function SocialProof({ onStart, cta }: { onStart: () => void; cta: string }) {
   return (
     <section className="social-proof-section" aria-labelledby="proof-title">
       <div className="proof-heading">
@@ -174,7 +175,7 @@ function SocialProof({ onStart }: { onStart: () => void }) {
       </div>
       <div className="proof-footer">
         <p>Trusted by conservatory roof installers, window fitters, extension builders, solar companies, landscapers and roofers.</p>
-        <button className="primary-cta" onClick={onStart}>Find my sales leak <ArrowRight size={19}/></button>
+        <button className="primary-cta" onClick={onStart}>{cta} <ArrowRight size={19}/></button>
         <small>Results vary. Individual outcomes depend on market conditions, implementation and individual circumstances. Testimonials reflect individual experiences and are not typical results.</small>
       </div>
     </section>
@@ -219,7 +220,11 @@ function CalendarFact({ icon: Icon, title, children }: { icon: LucideIcon; title
   return <div><Icon size={22}/><span><strong>{title}</strong>{children}</span></div>;
 }
 
-export default function Funnel({ preview, squeeze = false }: { preview: boolean; squeeze?: boolean }) {
+export default function Funnel({ preview, squeeze = false, heroArm, heroPreview = false }: {
+  preview: boolean; squeeze?: boolean; heroArm?: HeroArm; heroPreview?: boolean;
+}) {
+  const reviewHero = heroArm === 'b';
+  const heroCta = reviewHero ? 'Request my pipeline review' : 'Find my sales leak';
   const [view, setView] = useState<View>(() => squeeze ? 'squeeze' : 'intro');
   const [questionIndex, setQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState<Partial<Answers>>({});
@@ -248,11 +253,12 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
   const totalSteps = questions.length + (squeeze ? 1 : 3);
   const question = questions[questionIndex];
   const journey = squeeze ? 'squeeze' : 'homepage';
+  const exposure = view === 'intro' ? heroArm : undefined;
   const analyticsStep = view === 'quiz' ? question.id : view === 'squeeze' ? 'contact'
     : view === 'contact' && squeeze ? undefined : ['name', 'company', 'contact', 'phone-verify'].includes(view) ? view : undefined;
   useEffect(() => {
-    if (draftReady && !preview) recordProgress(journey, 'session_start');
-  }, [draftReady, journey, preview]);
+    if (draftReady && !preview) recordProgress(journey, 'session_start', undefined, exposure);
+  }, [draftReady, journey, preview, exposure]);
   useEffect(() => {
     if (draftReady && !preview && analyticsStep) recordProgress(journey, 'question_view', analyticsStep);
   }, [analyticsStep, draftReady, journey, preview]);
@@ -263,6 +269,7 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
   const quizProgressStep = squeeze ? questionIndex + 2 : questionIndex < 2 ? questionIndex + 1 : questionIndex + 3;
 
   useEffect(() => {
+    if (heroPreview) return;
     const params = new URLSearchParams(location.search);
     const candidate = params.get('pb_submission_id') || params.get('submission_id') || '';
     const validCandidate = SUBMISSION_ID_PATTERN.test(candidate) ? candidate : '';
@@ -336,7 +343,7 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
       })();
     } else setDraftReady(true);
     track('sales_leak_page_view');
-  }, [preview, squeeze]);
+  }, [preview, squeeze, heroPreview]);
 
   useEffect(() => {
     if (!draftReady || !submissionId.current) return;
@@ -468,6 +475,7 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
   }, [answers.biggestCost]);
 
   function begin() {
+    if (heroPreview) { location.assign('/'); return; }
     setQuestionIndex(0);
     setView('quiz');
     track('sales_leak_assessment_started');
@@ -711,32 +719,37 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
 
       {view === 'intro' && (
         <>
-        <section className="hero-screen">
+        <section className={reviewHero ? 'hero-screen review-hero' : 'hero-screen'}>
           <div className="hero-copy">
             <div className="eyebrow"><span /> FOR UK HOME IMPROVEMENT BUSINESS OWNERS</div>
-            <h1 ref={headingRef} tabIndex={-1}>Are You Making This <em>£660K</em> Sales Mistake?</h1>
-            <p className="hero-lead">Most home improvement businesses lose deals without even realising why. This short assessment reveals the moment sales go wrong—and how to regain control starting today.</p>
-            <button ref={heroCtaRef} className="primary-cta hero-cta" onClick={begin}>Find my sales leak <ArrowRight size={20}/></button>
+            <h1 ref={headingRef} tabIndex={-1}>{reviewHero ? <>Get your bespoke sales pipeline review with <em>Paul Broome.</em></> : <>Are You Making This <em>£660K</em> Sales Mistake?</>}</h1>
+            <p className="hero-lead">{reviewHero ? 'You’ve got enquiries coming in and quotes going out. Which jobs are slipping away? Take the two-minute assessment, then book a call with Paul to pinpoint where homeowners go quiet and what your team can change to win more of the work you already quote.' : 'Most home improvement businesses lose deals without even realising why. This short assessment reveals the moment sales go wrong—and how to regain control starting today.'}</p>
+            <button ref={heroCtaRef} className="primary-cta hero-cta" onClick={begin}>{heroCta} <ArrowRight size={20}/></button>
             <div className="microcopy"><Clock3 size={15}/><span>Takes around 2 minutes</span><i/><LockKeyhole size={15}/><span>Your answers stay private</span></div>
-            <div className="proof-row">
+            {!reviewHero && <div className="proof-row">
               <div><strong>43+</strong><span>years in direct sales</span></div>
               <div><strong>4,500+</strong><span>deals closed</span></div>
               <div><strong>100%</strong><span>home improvement focus</span></div>
-            </div>
+            </div>}
           </div>
-          <div className="hero-visual">
+          {reviewHero ? <figure className="review-portrait">
+            <div className="review-photo"><Image src="/paul-pipeline-review.webp" alt="Paul Broome, home improvement sales coach" fill sizes="(max-width: 900px) 92vw, 480px" priority /></div>
+            <figcaption><strong>Paul Broome</strong><span>Home improvement sales coach</span>
+              <dl><div><dt>43+</dt><dd>years in direct sales</dd></div><div><dt>4,500+</dt><dd>deals closed</dd></div></dl>
+            </figcaption>
+          </figure> : <div className="hero-visual">
             <div className="portrait-wrap"><Image src={PAUL_IMAGE_URL} alt="Paul Broome, home improvement sales coach" fill sizes="(max-width: 900px) 100vw, 45vw" priority /></div>
             <RevenueLeakGraphic />
             <div className="expert-chip"><span className="pulse"/><div><strong>Paul Broome</strong><small>Home Improvement Sales Coach</small></div></div>
             <div className="calc-chip"><span>THE £660K EXAMPLE</span><strong>5 missed £11K jobs × 12 months</strong><small>Illustrative revenue leakage—not a promise of results.</small></div>
-          </div>
+          </div>}
         </section>
-        <SocialProof onStart={begin}/>
+        <SocialProof onStart={begin} cta={heroCta}/>
         </>
       )}
 
       {view === 'intro' && showStickyCta && (
-        <button className="primary-cta sticky-sales-cta" onClick={begin}>Find my sales leak <ArrowRight size={19}/></button>
+        <button className="primary-cta sticky-sales-cta" onClick={begin}>{heroCta} <ArrowRight size={19}/></button>
       )}
 
       {view === 'squeeze' && (

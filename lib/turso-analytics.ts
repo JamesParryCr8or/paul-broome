@@ -1,6 +1,7 @@
 import { createClient, type Client, type InStatement } from '@libsql/client/web';
 import { z } from 'zod';
 import { steps } from './funnel-analytics';
+import { heroVersions } from './homepage-test';
 
 let client: Client | undefined;
 export function analyticsDb() {
@@ -14,15 +15,17 @@ export const eventSchema = z.object({
   session: z.string().uuid(), journey: z.enum(['homepage', 'squeeze', 'diagnostic']),
   event: z.enum(['session_start', 'question_view', 'question_answer', 'funnel_complete']),
   question: z.string().max(40).optional(), source: z.string().max(120).nullish(), campaign: z.string().max(120).nullish(),
+  version: z.enum([heroVersions.a, heroVersions.b]).optional(),
 }).strict().refine(({ question, event, journey }) => event.startsWith('question_')
-  ? steps[journey].some(step => step.id === question) : question === undefined);
+  ? steps[journey].some(step => step.id === question) : question === undefined)
+  .refine(({ journey, version }) => !version || journey === 'homepage');
 
 export async function writeProgress(db: Client, payload: z.infer<typeof eventSchema>) {
   const { session, journey, event, question, source, campaign } = payload;
   const statements: InStatement[] = [{
-    sql: `INSERT INTO funnel_sessions (id, funnel_id, utm_source, utm_campaign) VALUES (?, ?, ?, ?)
+    sql: `INSERT INTO funnel_sessions (id, funnel_id, utm_source, utm_campaign, funnel_version) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET last_activity_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE funnel_id = excluded.funnel_id`,
-    args: [session, journey, source ?? null, campaign ?? null],
+    args: [session, journey, source ?? null, campaign ?? null, payload.version ?? '1'],
   }];
   function addEvent(type: string, step: string | null = null) {
     statements.push({ sql: `INSERT INTO funnel_events (id, session_id, question_id, event_type)
