@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { assess, questions, type Answers, type QuestionId } from '@/lib/quiz';
 import { trackLeadOnce } from '@/lib/lead-tracking';
+import { recordProgress } from '@/lib/browser-analytics';
 
 type View = 'intro' | 'squeeze' | 'name' | 'company' | 'quiz' | 'contact' | 'phone-verify' | 'booking';
 type Result = { preview: boolean; route: 'training'; score: number; tier: string; nextStepUrl?: string };
@@ -246,6 +247,18 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
   const [draftReady, setDraftReady] = useState(false);
   const totalSteps = questions.length + (squeeze ? 1 : 3);
   const question = questions[questionIndex];
+  const journey = squeeze ? 'squeeze' : 'homepage';
+  const analyticsStep = view === 'quiz' ? question.id : view === 'squeeze' ? 'contact'
+    : view === 'contact' && squeeze ? undefined : ['name', 'company', 'contact', 'phone-verify'].includes(view) ? view : undefined;
+  useEffect(() => {
+    if (draftReady && !preview) recordProgress(journey, 'session_start');
+  }, [draftReady, journey, preview]);
+  useEffect(() => {
+    if (draftReady && !preview && analyticsStep) recordProgress(journey, 'question_view', analyticsStep);
+  }, [analyticsStep, draftReady, journey, preview]);
+  function answered(step: string) {
+    if (!preview) recordProgress(journey, 'question_answer', step);
+  }
   const selected = answers[question?.id];
   const quizProgressStep = squeeze ? questionIndex + 2 : questionIndex < 2 ? questionIndex + 1 : questionIndex + 3;
 
@@ -464,11 +477,13 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
     event.preventDefault();
     setError('');
     setView('company');
+    answered('name');
     track('sales_leak_name_step_complete');
   }
 
   function saveCompany(event: FormEvent) {
     event.preventDefault();
+    answered('company');
     setError('');
     setQuestionIndex(2);
     setView('quiz');
@@ -522,6 +537,7 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
       }
     }
     setView('quiz');
+    answered('contact');
     track('sales_leak_squeeze_details_complete');
   }
 
@@ -550,6 +566,7 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
       phoneProof.current = '';
       setVerificationPhone(phone);
       setVerificationCode('');
+      answered('contact');
       setView('phone-verify');
       return true;
     } catch (caught) {
@@ -571,6 +588,7 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'That code could not be checked. Please try again.');
         phoneProof.current = data.proof;
+        answered('phone-verify');
       }
       if (squeeze) await saveSqueezeDetails(verificationPhone, phoneProof.current);
       else await submit(verificationPhone, phoneProof.current);
@@ -601,6 +619,7 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
   }
 
   function advanceQuestion() {
+    answered(question.id);
     setError('');
     const nextStep = questionIndex < questions.length - 1 ? questions[questionIndex + 1].id : 'contact';
     if (ghlContactId.current && ghlContactToken.current && !preview) {
@@ -644,6 +663,10 @@ export default function Funnel({ preview, squeeze = false }: { preview: boolean;
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'We couldn’t prepare your result. Please try again.');
       setResult(data);
+      if (!preview && !data.preview) {
+        if (!squeeze) answered('contact');
+        recordProgress(journey, 'funnel_complete');
+      }
       setView('booking');
       track(data.preview ? 'sales_leak_preview_complete' : 'sales_leak_submitted', { tier: data.tier, event_id: submissionId.current });
       if (!data.preview && !squeeze) trackLeadOnce(submissionId.current, 'Sales Leak Assessment');

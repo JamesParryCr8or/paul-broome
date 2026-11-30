@@ -9,6 +9,7 @@ import {
   Sparkles, Target, TrendingDown, UserCheck, UsersRound, type LucideIcon,
 } from 'lucide-react';
 import type { DiagnosticAnswers } from '@/lib/diagnostic';
+import { recordProgress } from '@/lib/browser-analytics';
 
 type InitialIdentity = { submissionId: string; fullName: string; email: string; phone: string };
 type View = 'intro' | 'question' | 'complete';
@@ -131,6 +132,12 @@ export default function Diagnostic({ initial, preview }: { initial: InitialIdent
   const currentValue = currentQuestion ? answers[currentQuestion.id] || '' : '';
   const totalScreens = activeQuestions.length;
   const progress = Math.round(((questionIndex + 1) / totalScreens) * 100);
+  useEffect(() => {
+    if (!preview) recordProgress('diagnostic', 'session_start');
+  }, [preview]);
+  useEffect(() => {
+    if (!preview && hydrated.current && view === 'question') recordProgress('diagnostic', 'question_view', currentQuestion.id);
+  }, [preview, view, currentQuestion.id, leadId]);
 
   useEffect(() => {
     let id = initial.submissionId;
@@ -246,6 +253,7 @@ export default function Diagnostic({ initial, preview }: { initial: InitialIdent
     if (!currentValue.trim()) { setError('Please add an answer before continuing.'); return; }
     if (currentQuestion.id === 'lostReason' && currentValue === 'other' && !answers.lostReasonOther?.trim()) { setError('Please tell us where those deals are being lost.'); return; }
     if (currentQuestion.id === 'closeRate' && Number(currentValue) > 100) { setError('Please enter a percentage between 0 and 100.'); return; }
+    if (!preview) recordProgress('diagnostic', 'question_answer', currentQuestion.id);
     setError('');
     if (questionIndex < activeQuestions.length - 1) { setQuestionIndex(index => index + 1); return; }
     complete();
@@ -254,6 +262,7 @@ export default function Diagnostic({ initial, preview }: { initial: InitialIdent
     if (!currentQuestion || advancing) return;
     setAnswer(currentQuestion.id, value);
     if ((currentQuestion.id === 'lostReason' && value === 'other')) return;
+    if (!preview) recordProgress('diagnostic', 'question_answer', currentQuestion.id);
     setAdvancing(true);
     window.setTimeout(() => { setAdvancing(false); setError(''); if (questionIndex < activeQuestions.length - 1) setQuestionIndex(index => index + 1); else complete({...answers,[currentQuestion.id]:value}); }, 190);
   }
@@ -269,6 +278,7 @@ export default function Diagnostic({ initial, preview }: { initial: InitialIdent
       if (!response.ok) throw new Error(data.error || 'Please check every answer and try again.');
       try { localStorage.removeItem(STORAGE_KEY); } catch {}
       setView('complete'); setSaveStatus('saved');
+      if (!preview && !data.preview) recordProgress('diagnostic', 'funnel_complete');
       track('diagnostic_completed', { submission_id:leadId, preview:data.preview });
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'We could not submit your diagnostic. Please try again.'); }
     finally { setBusy(false); }

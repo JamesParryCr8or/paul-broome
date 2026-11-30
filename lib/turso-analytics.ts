@@ -1,0 +1,40 @@
+import { createClient, type Client, type InStatement } from '@libsql/client/web';
+import { z } from 'zod';
+import { steps } from './funnel-analytics';
+
+let client: Client | undefined;
+export function analyticsDb() {
+  const url = process.env.TURSO_DATABASE_URL;
+  const authToken = process.env.TURSO_AUTH_TOKEN;
+  if (!url || !authToken) throw new Error('Turso analytics is not configured');
+  return client ??= createClient({ url: url.trim(), authToken: authToken.trim() });
+}
+
+export const eventSchema = z.object({
+  session: z.string().uuid(), journey: z.enum(['homepage', 'squeeze', 'diagnostic']),
+  event: z.enum(['session_start', 'question_view', 'question_answer', 'funnel_complete']),
+  question: z.string().max(40).optional(), source: z.string().max(120).nullish(), campaign: z.string().max(120).nullish(),
+}).strict().refine(({ question, event, journey }) => event.startsWith('question_')
+  ? steps[journey].some(step => step.id === question) : question === undefined);
+
+export async function writeProgress(db: Client, payload: z.infer<typeof eventSchema>) {
+  const { session, journey, event, question, source, campaign } = payload;
+  const statements: InStatement[] = [{
+    sql: `INSERT INTO funnel_sessions (id, funnel_id, utm_source, utm_campaign) VALUES (?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET last_activity_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE funnel_id = excluded.funnel_id`,
+    args: [session, journey, source ?? null, campaign ?? null],
+  }];
+  function addEvent(type: string, step: string | null = null) {
+    statements.push({ sql: `INSERT INTO funnel_events (id, session_id, question_id, event_type)
+        SELECT ?, id, ?, ? FROM funnel_sessions WHERE id = ? AND funnel_id = ? ON CONFLICT(id) DO NOTHING`,
+      args: [[session, type, step].join('/'), step, type, session, journey] });
+  }
+  addEvent('session_start');
+  if (question) {
+    addEvent('funnel_start');
+    addEvent('question_view', question);
+    if (event === 'question_answer') addEvent(event, question);
+  }
+  if (event === 'funnel_complete') addEvent(event);
+  await db.batch(statements, 'write');
+}

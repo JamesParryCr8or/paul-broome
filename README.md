@@ -92,6 +92,14 @@ The score is not shown as a promise of likely results. Adjust the model in `lib/
 
 ## Tracking handoff
 
+### Session and question analytics
+
+The homepage, squeeze page and post-booking diagnostic each report to Turso when lead capture is enabled. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` server-side. For a new empty analytics database, apply `database/funnel_analytics.sql` once. The existing Postgres lead store uses its own connection.
+
+Open `/admin/analytics` with username `analytics` and the server-side `ANALYTICS_REPORT_PASSWORD`. Select a journey and reporting period. Sessions are scoped to a browser tab and journey, survive reloads, and renew after 30 minutes of inactivity. Counts are unique per session and step. A settled viewer who did not advance past the step counts as a drop-off. The denominator for the loss rate is viewers whose sessions are complete or have been inactive for 30 minutes. A dash means there are no settled viewers yet. The period uses the session start time.
+
+The event API accepts step IDs, session IDs, and optional campaign/source tags. Names, contact details and free-text answers stay out of the analytics events.
+
 The browser pushes non-PII events to `window.dataLayer`:
 
 - `sales_leak_page_view`
