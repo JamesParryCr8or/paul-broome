@@ -147,7 +147,7 @@ function SocialProof({ onStart, cta }: { onStart: () => void; cta: string }) {
     <section className="social-proof-section" aria-labelledby="proof-title">
       <div className="proof-heading">
         <p className="eyebrow centred"><span/> REAL RESULTS. REAL CLIENTS. REAL SALES WINS. <span/></p>
-        <h2 id="proof-title">Don’t take our word for it—see the results for yourself.</h2>
+        <h2 id="proof-title">Don’t take our word for it. See the results for yourself.</h2>
         <p>Real lessons and outcomes from home improvement sales conversations.</p>
       </div>
       <div className="video-proof-list">
@@ -790,9 +790,15 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
               <div className="secure-note"><LockKeyhole size={17}/><span>Your details stay private. No spam or hard sell.</span></div>
             </aside>}
             <div className="form-panel">
+              <div className="squeeze-intro">
               <p className="eyebrow compact"><span/> {reviewHero ? 'FOR UK HOME IMPROVEMENT BUSINESSES' : 'START YOUR ASSESSMENT'}</p>
               <h1 ref={headingRef} tabIndex={-1}>{reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
-              <p className="squeeze-lead">{reviewHero ? 'Which jobs go quiet after the survey? Take the two-minute assessment, then book your bespoke sales pipeline review with Paul Broome. Together you’ll pinpoint where homeowners hesitate and what your team can change before the next quote goes out.' : 'Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.'}</p>
+              </div>
+              {reviewHero ? <div className="squeeze-lead squeeze-review-copy">
+                <p>Which jobs go quiet after the survey?</p>
+                <p>Take the two-minute assessment, then book your bespoke sales pipeline review with Paul Broome.</p>
+                <p>Together you’ll pinpoint where homeowners hesitate and what your team can change before the next quote goes out.</p>
+              </div> : <p className="squeeze-lead">Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.</p>}
               <form className="details-form squeeze-form" onSubmit={saveSqueeze}>
                 <label><span>First name *</span><input ref={squeezeNameRef} required minLength={2} autoFocus={!reviewHero} autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
                 <label><span>Last name *</span><input required minLength={2} autoComplete="family-name" value={contact.lastName} onChange={e => setContact({...contact, lastName:e.target.value})} placeholder="e.g. Smith" /></label>
