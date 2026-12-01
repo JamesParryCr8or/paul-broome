@@ -1,11 +1,11 @@
 import type { Client, InValue, Row } from '@libsql/client';
 import { utmKeys } from './analytics-attribution';
-import { journeys, type Journey } from './funnel-analytics';
-import { heroVersions, squeezeVersions } from './homepage-test';
+import { reportJourneys } from './funnel-analytics';
+import { squeezeVersions } from './homepage-test';
 
 export function reportFilters(params: URLSearchParams, now = new Date()) {
   const requested = params.get('journey') || '';
-  const journey: Journey = Object.hasOwn(journeys, requested) ? requested as Journey : 'squeeze';
+  const journey = Object.hasOwn(reportJourneys, requested) ? requested as keyof typeof reportJourneys : 'squeeze';
   const period = params.get('period') || 'month';
   const today = now.toISOString().slice(0, 10);
   const date = (key: string, fallback: string) => {
@@ -17,7 +17,7 @@ export function reportFilters(params: URLSearchParams, now = new Date()) {
   const from = date('from', fallback);
   const to = date('to', today);
   if (from && to && from > to) throw new Error('The start date must be before the end date.');
-  const versions = journey === 'squeeze' ? squeezeVersions : heroVersions;
+  const versions = squeezeVersions;
   const rawArm = params.get('arm') || 'all';
   const arm = journey === 'diagnostic' ? 'all' : ['a', 'b', 'test', 'legacy'].includes(rawArm) ? rawArm : 'all';
   const clauses = ['s.funnel_id = ?', 's.started_at >= ?', 's.started_at < ?'];

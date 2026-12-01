@@ -2,6 +2,7 @@ import { diagnosticFieldLabels } from './diagnostic';
 import { questions } from './quiz';
 
 export const journeys = { homepage: 'Homepage assessment', squeeze: 'Squeeze-page assessment', diagnostic: 'Post-booking diagnostic' };
+export const reportJourneys = { squeeze: journeys.squeeze, diagnostic: journeys.diagnostic };
 export type Journey = keyof typeof journeys;
 export type AnalyticsEvent = 'session_start' | 'question_view' | 'question_answer' | 'funnel_complete';
 

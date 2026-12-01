@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { analyticsDb } from '@/lib/turso-analytics';
-import { journeys, steps } from '@/lib/funnel-analytics';
+import { reportJourneys, steps } from '@/lib/funnel-analytics';
 import { utmKeys } from '@/lib/analytics-attribution';
 import { readReport, reportFilters, sessionPage, sessionCsvStream } from '@/lib/analytics-report';
 
@@ -24,6 +24,12 @@ export async function GET(request: Request) {
     } });
   }
   const params = new URL(request.url).searchParams;
+  if (params.get('journey') === 'homepage') {
+    const destination = new URL(request.url);
+    destination.searchParams.set('journey', 'squeeze');
+    destination.searchParams.delete('arm');
+    return new Response(null, { status: 307, headers: { ...headers, Location: destination.toString() } });
+  }
   let filters;
   try { filters = reportFilters(params); }
   catch { return new Response('Choose valid dates with the start before the end.', { status: 400, headers }); }
@@ -70,12 +76,12 @@ export async function GET(request: Request) {
     const experiment = data.variants.filter(row => row.funnel_version === versions.a || row.funnel_version === versions.b);
     const testCount = experiment.reduce((sum,row) => sum+count(row.sessions),0);
     const outsideCount = data.variants.reduce((sum,row)=>sum+count(row.sessions),0)-testCount;
-    const comparison = journey === 'diagnostic' ? '' : `<section><h2>${journey==='squeeze'?'Squeeze page A/B test':'Previous homepage A/B test'}</h2>
+    const comparison = journey === 'diagnostic' ? '' : `<section><h2>Squeeze page A/B test</h2>
       <p>${number(testCount)} sessions in this experiment and ${number(outsideCount)} outside it match the dates and UTM filters. The comparison always shows both versions. Each version uses its own sessions as the rate denominator.</p>
       <div class="scroll"><table><thead><tr><th>Version</th><th>Sessions</th><th>Contact step passed</th><th>SMS verified</th><th>Reached quiz</th><th>Form-to-quiz rate</th><th>Completed</th><th>Completion rate</th></tr></thead>
       <tbody>${(['a','b'] as const).map(id => {
         const row = experiment.find(item => item.funnel_version === versions[id]);
-        const name = journey==='squeeze' ? (id==='a'?'A · Current assessment form':'B · Quotes into signed jobs') : (id==='a'?'A · £660K sales mistake':'B · Bespoke pipeline review');
+        const name = id==='a'?'A · Current assessment form':'B · Quotes into signed jobs';
         return `<tr><th>${link({arm:id},name,arm===id)}</th><td>${number(row?.sessions)}</td><td>${number(row?.contacts)}</td><td>${number(row?.verified)}</td><td>${number(row?.quiz)}</td><td>${rate(row?.quiz,row?.sessions)}</td><td>${number(row?.completed)}</td><td>${rate(row?.completed,row?.sessions)}</td></tr>`;
       }).join('')}</tbody></table></div><p class="note">Contact step passed records the form advancing to verification or the quiz. SMS totals cover visitors who were asked for a code.</p></section>`;
     const cards = [
@@ -107,7 +113,7 @@ export async function GET(request: Request) {
       .tablehead a{border:1px solid #9bafaa;margin-bottom:12px}.empty{padding:24px;text-align:center}summary{cursor:pointer;font-size:22px;font-weight:600;margin:20px 0 12px}
       @media(max-width:640px){main{padding:24px 14px}.stats{grid-template-columns:1fr 1fr}th,td{padding:10px}.stat{padding:12px}}
       </style></head><body><main><header><div class="topline"><span>Paul Broome Sales Mastery</span><span class="note">Updated ${escape(updated)} UK time ${link({},'Refresh data')}</span></div>
-      <h1>Funnel analytics</h1><nav aria-label="Funnel">${Object.entries(journeys).map(([id,label])=>link({journey:id,arm:'all'},label,id===journey)).join('')}</nav></header>
+      <h1>Funnel analytics</h1><nav aria-label="Funnel">${Object.entries(reportJourneys).map(([id,label])=>link({journey:id,arm:'all'},label,id===journey)).join('')}</nav></header>
       <nav aria-label="Period">${[['week','Last 7 days'],['month','Last 30 days'],['all','All time']].map(([id,label])=>link({period:id,from:null,to:null},label,filters.period===id&&!params.has('from'))).join('')}</nav>
       <form method="get"><input type="hidden" name="journey" value="${journey}"><input type="hidden" name="period" value="custom">
       <label>From (UTC)<input type="date" name="from" value="${filters.from}"></label><label>To (UTC)<input type="date" name="to" value="${filters.to}"></label>
