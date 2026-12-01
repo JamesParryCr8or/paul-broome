@@ -42,11 +42,13 @@ export function reportFilters(params: URLSearchParams, now = new Date()) {
 export type ReportFilters = ReturnType<typeof reportFilters>;
 
 const milestone = (question: string, event: string) => `EXISTS(SELECT 1 FROM funnel_events e WHERE e.session_id=s.id AND e.question_id='${question}' AND e.event_type='${event}')`;
+const quizStarted = `CASE WHEN s.funnel_id='diagnostic' THEN ${milestone('offerAndAov','question_view')}
+  WHEN s.funnel_id='squeeze' AND s.funnel_version IN ('${squeezeVersions.a}','${squeezeVersions.b}')
+  THEN ${milestone('sector','question_view')} ELSE ${milestone('adSpend','question_view')} END`;
 const metrics = `count(*) AS sessions, count(s.completed_at) AS completed,
   sum(${milestone('contact', 'question_answer')}) AS contacts,
   sum(${milestone('phone-verify', 'question_answer')}) AS verified,
-  sum(CASE WHEN s.funnel_id='diagnostic' THEN ${milestone('offerAndAov','question_view')}
-    ELSE ${milestone('adSpend', 'question_view')} END) AS quiz,
+  sum(${quizStarted}) AS quiz,
   sum(s.session_status='active') AS active`;
 
 export async function readReport(db: Client, filters: ReportFilters) {
@@ -79,7 +81,7 @@ export async function sessionPage(db: Client, filters: ReportFilters, cursor: st
     ${utmKeys.map(key => 's.' + key).join(',')}, s.session_status,
     ${milestone('contact', 'question_answer')} AS contact_passed,
     ${milestone('phone-verify', 'question_answer')} AS sms_verified,
-    ${milestone('adSpend', 'question_view')} AS quiz_started
+    ${quizStarted} AS quiz_started
     FROM session_analytics s WHERE ${filters.where} AND s.id > ? AND s.started_at <= ? ORDER BY s.id LIMIT 1000`,
     args: [...filters.args, cursor, before] });
 }

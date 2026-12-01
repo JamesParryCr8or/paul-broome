@@ -1,6 +1,6 @@
 import postgres from 'postgres';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { assess, label, type Lead, type Answers, type QuestionId } from './quiz';
+import { assess, label, squeezeQuestions, type Lead, type Answers, type QuestionId } from './quiz';
 import { diagnosticFieldLabels, diagnosticRawValue, diagnosticValue, type DiagnosticAnswers, type DiagnosticSave } from './diagnostic';
 import { assessmentGhlFields, diagnosticGhlFields } from './ghl-fields';
 import { answersFromGhlFields, assessmentResumeUrl, formUrlFieldId } from './assessment-resume';
@@ -119,10 +119,12 @@ async function updateGhl(contactId: string, lead: Lead) {
     console.info('[ghl] assessment contact updated', { contactId });
     return contactId;
 }
-export async function createSqueezeGhlContact(contact: {id:string;name:string;email:string;phone:string}, origin: string) {
+export async function createSqueezeGhlContact(contact: {id:string;name:string;email:string;phone:string;answers?:Partial<Answers>}, origin: string) {
     const contactId = await upsertGhl(contact.name,contact.email,contact.phone,undefined,'Paul Broome Sales Leak Assessment',{},assessmentGhlFields);
     await addGhlTag(contactId, 'cr8or_ai_squeeze_page');
-    await updateAssessmentProgress(contactId, contact.id, {}, 'adSpend', origin, true);
+    const answers = contact.answers || {};
+    const next = squeezeQuestions.find(question => !answers[question.id]);
+    await updateAssessmentProgress(contactId, contact.id, answers, next?.id || 'contact', origin, true);
     try {
         await enrolGhlWorkflow(contactId, contactWorkflowId);
     } catch (error) {

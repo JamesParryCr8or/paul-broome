@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createSqueezeGhlContact, hasGhlDirectSync, isTrustedRequestOrigin, signGhlContactId } from '@/lib/server';
 import { phoneSchema } from '@/lib/phone';
+import { partialAnswersSchema } from '@/lib/quiz';
 import { emailVerificationAllowed, verifyGhlEmail } from '@/lib/email-verification';
 import { phoneVerificationEnabled, verifyPhoneProof } from '@/lib/phone-verification';
 
@@ -15,6 +16,7 @@ const contactSchema = z.object({
   consent: z.literal(true),
   marketing: z.boolean(),
   website: z.literal(''),
+  answers: partialAnswersSchema.optional(),
 });
 
 export async function POST(request: Request) {

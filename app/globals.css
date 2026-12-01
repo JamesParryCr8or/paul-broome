@@ -192,6 +192,8 @@ h1[tabindex="-1"]:focus { outline:none; }
   .squeeze-shell .squeeze-form { gap:10px 16px; margin-top:12px; }
 }
 .squeeze-form { margin-top:24px; }
+.squeeze-start { margin-top:24px; }
+.squeeze-start .primary-cta { width:100%; }
 .squeeze-form .primary-cta { margin-top:3px; }
 .squeeze-submit-card { min-height:470px; }
 .single-field-form>label { grid-column:1/-1; }

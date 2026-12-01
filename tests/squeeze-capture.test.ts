@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSqueezeGhlContact, syncDiagnosticDirect, syncLeadDirect } from '../lib/server';
-import type { Lead } from '../lib/quiz';
+import { questions, type Lead } from '../lib/quiz';
 import type { DiagnosticSave } from '../lib/diagnostic';
 import { formUrlFieldId } from '../lib/assessment-resume';
 
@@ -26,7 +26,7 @@ test('both funnels enter the contact workflow once when details are saved', asyn
     assert.deepEqual(calls[1].body, { tags: ['cr8or_ai_squeeze_page'] });
     assert.equal(calls[2].method, 'PUT');
     const initialUrl = (calls[2].body.customFields as { id: string; fieldValue: string }[]).find(field => field.id === formUrlFieldId)?.fieldValue;
-    assert.match(String(initialUrl), /^https:\/\/example.com\/squeeze\?pb_submission_id=.*&pb_step=adSpend&pb_contact_id=test-contact&pb_resume_token=/);
+    assert.match(String(initialUrl), /^https:\/\/example.com\/squeeze\?pb_submission_id=.*&pb_step=sector&pb_contact_id=test-contact&pb_resume_token=/);
     const contactWorkflowPath = '/workflow/89d5d11d-7b0d-4ed3-82ba-10740a1ae8d2';
     assert.equal(calls.filter(call => call.url.includes(contactWorkflowPath)).length, 1);
     assert.equal(calls.some(call => call.url.includes('/workflow/1666b6d0-8721-40fc-afe5-cebccaa39dde')), false);
@@ -52,6 +52,14 @@ test('both funnels enter the contact workflow once when details are saved', asyn
     const diagnosticWorkflowCall = calls.find(call => call.url.includes('/workflow/2d5ea5b0-50dc-4613-89ab-b99f2b80b3e1'));
     assert.ok(diagnosticWorkflowCall);
     assert.match(String(diagnosticWorkflowCall.body.eventStartTime), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/);
+    const completedAnswers = Object.fromEntries(questions.map(question => [question.id, question.options[0].value])) as Lead['answers'];
+    const beforeFinalContact = calls.length;
+    await createSqueezeGhlContact({ id:'095e903d-b4ca-435c-8a1d-2007548b68c1', name:'Test Owner',
+      email:'test@example.com', phone:'07700900123', answers:completedAnswers }, 'https://example.com');
+    const finalProgress = calls.slice(beforeFinalContact).find(call => call.method==='PUT' && Array.isArray(call.body.customFields));
+    assert.ok(finalProgress);
+    const finalUrl = (finalProgress.body.customFields as {id:string;fieldValue:string}[]).find(field=>field.id===formUrlFieldId)?.fieldValue;
+    assert.match(String(finalUrl), /pb_step=contact/);
     failWorkflow = true;
     await assert.doesNotReject(() => syncLeadDirect({ id: '095e903d-b4ca-435c-8a1d-2007548b68c1', name: 'Test Owner', email: 'test@example.com', phone: '07700900123', company: '', answers: {} } as Lead, 'https://example.com', contactId));
     failContact = true;

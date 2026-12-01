@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     const outsideCount = data.variants.reduce((sum,row)=>sum+count(row.sessions),0)-testCount;
     const comparison = journey === 'diagnostic' ? '' : `<section><h2>Squeeze page A/B test</h2>
       <p>${number(testCount)} sessions in this experiment and ${number(outsideCount)} outside it match the dates and UTM filters. The comparison always shows both versions. Each version uses its own sessions as the rate denominator.</p>
-      <div class="scroll"><table><thead><tr><th>Version</th><th>Sessions</th><th>Contact step passed</th><th>SMS verified</th><th>Reached quiz</th><th>Form-to-quiz rate</th><th>Completed</th><th>Completion rate</th></tr></thead>
+      <div class="scroll"><table><thead><tr><th>Version</th><th>Sessions</th><th>Contact step passed</th><th>SMS verified</th><th>Quiz started</th><th>Quiz start rate</th><th>Completed</th><th>Completion rate</th></tr></thead>
       <tbody>${(['a','b'] as const).map(id => {
         const row = experiment.find(item => item.funnel_version === versions[id]);
         const name = id==='a'?'A · Current assessment form':'B · Quotes into signed jobs';
@@ -120,7 +120,7 @@ export async function GET(request: Request) {
       <form method="get"><input type="hidden" name="journey" value="${journey}"><input type="hidden" name="period" value="custom">
       <label>From (UTC)<input type="date" name="from" value="${filters.from}"></label><label>To (UTC)<input type="date" name="to" value="${filters.to}"></label>
       <label>Cohort<select name="arm">${journey==='diagnostic'?'<option value="all">All sessions</option>':cohortOptions}</select></label>${fields}<button type="submit">Apply filters</button></form>
-      <p class="note">Counts follow the session start date in UTC. UTM filters match saved landing values. Additional UTM capture begins with this release. Older missing tags appear when viewing all values.</p>
+      <p class="note">Counts follow the session start date in UTC. UTM filters match saved landing values. The current experiment uses the sector-first quiz with contact details at the end. Earlier journeys appear under Outside current experiment.</p>
       <section><div class="tablehead"><h2>${escape(cohortNames[arm as keyof typeof cohortNames])}</h2>${link({export:'sessions'},'Export sessions CSV')}</div>
       <div class="stats">${cards.map(([title,value,description])=>`<div class="stat">${title}<strong>${number(value)}</strong><span class="note">${description}</span></div>`).join('')}</div></section>
       ${comparison}<section><h2>Step-by-step funnel</h2><p>Each session counts once per step. Continued records an answer or advance. An unanswered step is in progress until completion or 30 minutes of inactivity, then counts as a drop-off. Both rates use everyone who reached the step.</p>

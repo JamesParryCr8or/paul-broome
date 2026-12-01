@@ -11,7 +11,7 @@ import {
   ShieldCheck, Sparkles, Sun, Target, TrendingUp, TreePine, UserRound, UsersRound, Video,
   Wrench, type LucideIcon,
 } from 'lucide-react';
-import { assess, questions, type Answers, type QuestionId } from '@/lib/quiz';
+import { assess, questions as homepageQuestions, squeezeQuestions, type Answers, type QuestionId } from '@/lib/quiz';
 import { trackLeadOnce } from '@/lib/lead-tracking';
 import { recordProgress } from '@/lib/browser-analytics';
 import type { HeroArm } from '@/lib/homepage-test';
@@ -212,7 +212,7 @@ function Progress({ current, total }: { current: number; total: number }) {
   );
 }
 
-function isMultiSelect(question: (typeof questions)[number]) {
+function isMultiSelect(question: (typeof homepageQuestions)[number]) {
   return 'multiple' in question && question.multiple === true;
 }
 
@@ -224,6 +224,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   preview: boolean; squeeze?: boolean; heroArm?: HeroArm; heroPreview?: boolean;
 }) {
   const reviewHero = heroArm === 'b';
+  const questions = squeeze ? squeezeQuestions : homepageQuestions;
   const heroCta = reviewHero ? 'Request my pipeline review' : 'Find my sales leak';
   const [view, setView] = useState<View>(() => squeeze ? 'squeeze' : 'intro');
   const [questionIndex, setQuestionIndex] = useState(0);
@@ -246,7 +247,6 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   const progressQueue = useRef<Promise<void>>(Promise.resolve());
   const attribution = useRef<Record<string, string>>({});
   const advanceTimer = useRef<number | null>(null);
-  const squeezeSubmissionStarted = useRef(false);
   const heroCtaRef = useRef<HTMLButtonElement>(null);
   const squeezeSubmitRef = useRef<HTMLButtonElement>(null);
   const squeezeNameRef = useRef<HTMLInputElement>(null);
@@ -255,9 +255,9 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   const totalSteps = questions.length + (squeeze ? 1 : 3);
   const question = questions[questionIndex];
   const journey = squeeze ? 'squeeze' : 'homepage';
-  const exposure = view === 'intro' || view === 'squeeze' ? heroArm : undefined;
-  const analyticsStep = view === 'quiz' ? question.id : view === 'squeeze' ? 'contact'
-    : view === 'contact' && squeeze ? undefined : ['name', 'company', 'contact', 'phone-verify'].includes(view) ? view : undefined;
+  const exposure = squeeze ? heroArm : view === 'intro' ? heroArm : undefined;
+  const analyticsStep = view === 'quiz' ? question.id
+    : ['name', 'company', 'contact', 'phone-verify'].includes(view) ? view : undefined;
   useEffect(() => {
     if (draftReady && !preview) recordProgress(journey, 'session_start', undefined, exposure);
   }, [draftReady, journey, preview, exposure]);
@@ -268,7 +268,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     if (!preview) recordProgress(journey, 'question_answer', step);
   }
   const selected = answers[question?.id];
-  const quizProgressStep = squeeze ? questionIndex + 2 : questionIndex < 2 ? questionIndex + 1 : questionIndex + 3;
+  const quizProgressStep = squeeze ? questionIndex + 1 : questionIndex < 2 ? questionIndex + 1 : questionIndex + 3;
 
   useEffect(() => {
     if (heroPreview) return;
@@ -293,6 +293,17 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
           if (Number.isInteger(draft.questionIndex)) setQuestionIndex(Math.max(0, Math.min(questions.length - 1, draft.questionIndex)));
           if (draft.view !== 'booking' || draft.result) {
             setView(draft.view === 'phone-verify' ? (squeeze ? 'squeeze' : 'contact') : draft.view);
+            if (squeeze && draft.view !== 'booking') {
+              const firstMissing = squeezeQuestions.findIndex(item => !draft.answers?.[item.id]);
+              if (draft.quizOrder !== 'sector-first') {
+                setQuestionIndex(Math.max(0, firstMissing));
+                setView(firstMissing < 0 ? 'contact' : draft.view === 'squeeze' && !Object.keys(draft.answers || {}).length ? 'squeeze' : 'quiz');
+              } else {
+                const restoredIndex = squeezeQuestions.findIndex(item => item.id === draft.questionId);
+                if (restoredIndex >= 0) setQuestionIndex(restoredIndex);
+                if (draft.view === 'phone-verify') setView('contact');
+              }
+            }
             if (draft.result) setResult(draft.result);
           }
         }
@@ -333,6 +344,8 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
           if (requested === 'booking' && firstUnanswered < 0) {
             setResult({ ...assess(restored as Answers), preview: false, route: 'training' });
             setView('booking');
+          } else if (squeeze && firstUnanswered < 0) {
+            setView('contact');
           } else {
             const index = firstUnanswered < 0 ? questions.length - 1 : requestedIndex < 0 ? firstUnanswered : Math.min(requestedIndex, firstUnanswered);
             setQuestionIndex(index);
@@ -360,7 +373,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     if (!draftReady || !submissionId.current) return;
     try {
       localStorage.setItem(`${ASSESSMENT_DRAFT_PREFIX}${submissionId.current}`, JSON.stringify({
-        funnel: squeeze ? 'squeeze' : 'homepage', view, questionIndex, answers,
+        funnel: squeeze ? 'squeeze' : 'homepage', view, questionIndex, questionId:question.id, quizOrder:squeeze ? 'sector-first' : 'original', answers,
         contact: { ...contact, website: '' }, result, savedAt: Date.now(),
       }));
     } catch {}
@@ -391,12 +404,6 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     observer.observe(heroCtaRef.current);
     return () => observer.disconnect();
   }, [reviewHero, squeeze, view]);
-
-  useEffect(() => {
-    if (!squeeze || view !== 'contact' || squeezeSubmissionStarted.current) return;
-    squeezeSubmissionStarted.current = true;
-    void submit();
-  }, [squeeze, view]);
 
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -489,13 +496,14 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   }, [answers.biggestCost]);
 
   function begin() {
-    if (heroPreview) { location.assign('/'); return; }
+    if (heroPreview && !squeeze) { location.assign('/'); return; }
     setQuestionIndex(0);
     setView('quiz');
     track('sales_leak_assessment_started');
   }
 
   function returnToSqueezeForm() {
+    if (view === 'squeeze') { begin(); return; }
     squeezeNameRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
     squeezeNameRef.current?.focus({ preventScroll: true });
   }
@@ -544,12 +552,12 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   }
 
   async function saveSqueezeDetails(phone: string, proof = '') {
-    if (!preview) {
+    if (!preview && !ghlContactId.current) {
       setBusy(true);
       try {
         const response = await fetch('/api/leads/contact', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: submissionId.current, name: fullName, email: contact.email, phone, phoneProof: proof, consent: contact.consent, marketing: false, website: contact.website }),
+          body: JSON.stringify({ id: submissionId.current, name: fullName, email: contact.email, phone, phoneProof: proof, consent: contact.consent, marketing: false, website: contact.website, answers }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'We couldn’t save your contact details. Please try again.');
@@ -564,9 +572,9 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
         setBusy(false);
       }
     }
-    setView('quiz');
     answered('contact');
     track('sales_leak_squeeze_details_complete');
+    await submit(phone, proof);
   }
 
   async function saveContact(event: FormEvent) {
@@ -716,7 +724,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
 
   function back() {
     setError('');
-    if (view === 'phone-verify') { phoneProof.current = ''; setView(squeeze ? 'squeeze' : 'contact'); }
+    if (view === 'phone-verify') { phoneProof.current = ''; setView('contact'); }
     else if (view === 'name') { setQuestionIndex(1); setView('quiz'); }
     else if (view === 'company') setView('name');
     else if (view === 'quiz' && questionIndex === 0) setView(squeeze ? 'squeeze' : 'intro');
@@ -729,7 +737,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   }
 
   return (
-    <main className={squeeze && view === 'squeeze' ? 'site-shell squeeze-entry-page' : 'site-shell'}>
+    <main className={squeeze && (view === 'squeeze' || view === 'contact') ? 'site-shell squeeze-entry-page' : 'site-shell'}>
       {preview && <div className="preview-note"><ShieldCheck size={14}/> Safe preview — details are validated but not stored or sent.</div>}
       <header className="topbar"><Brand /><div className="header-trust"><ShieldCheck size={16}/><span>Private business assessment</span></div></header>
       <div className="calendar-preload" aria-hidden="true">
@@ -772,10 +780,10 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
         <button className="primary-cta sticky-sales-cta" onClick={begin}>{heroCta} <ArrowRight size={19}/></button>
       )}
 
-      {view === 'squeeze' && (
+      {squeeze && (view === 'squeeze' || view === 'contact') && (
         <>
         <section className={reviewHero ? 'assessment-shell squeeze-shell squeeze-review' : 'assessment-shell squeeze-shell'}>
-          <Progress current={1} total={totalSteps}/>
+          <Progress current={view === 'contact' ? totalSteps : 0} total={totalSteps}/>
           <div className="split-card details-layout">
             {reviewHero ? <aside className="squeeze-coach">
               <Image src="/paul-pipeline-review.webp" alt="Paul Broome" width={510} height={510} sizes="(max-width:900px) 88px, 38vw" priority />
@@ -786,33 +794,37 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
               <div className="mini-visual"><RevenueLeakGraphic /></div>
               <p className="step-label">Private sales assessment</p>
               <h2>Find the leak costing your business sales.</h2>
-              <p>Share your details first, then take the short assessment to reveal where your sales conversations may be losing value.</p>
+              <p>{view === 'contact' ? 'Paul can use your answers to identify where your sales conversations may be losing value.' : 'Take the short assessment to reveal where your sales conversations may be losing value.'}</p>
               <div className="secure-note"><LockKeyhole size={17}/><span>Your details stay private. No spam or hard sell.</span></div>
             </aside>}
             <div className="form-panel">
               <div className="squeeze-intro">
-              <p className="eyebrow compact"><span/> {reviewHero ? 'FOR UK HOME IMPROVEMENT BUSINESSES' : 'START YOUR ASSESSMENT'}</p>
-              <h1 ref={headingRef} tabIndex={-1}>{reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
+              <p className="eyebrow compact"><span/> {view === 'contact' ? 'YOUR PERSONALISED ANALYSIS' : reviewHero ? 'FOR UK HOME IMPROVEMENT BUSINESSES' : 'START YOUR ASSESSMENT'}</p>
+              <h1 ref={headingRef} tabIndex={-1}>{view === 'contact' ? 'Where should we send your personalised sales analysis?' : reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
               </div>
-              {reviewHero ? <div className="squeeze-lead squeeze-review-copy">
+              {view === 'contact' ? <p className="squeeze-lead">Enter your details so Paul can follow up with feedback on your answers, sent directly to you.</p> : reviewHero ? <div className="squeeze-lead squeeze-review-copy">
                 <p>Take the two-minute sales assessment to identify bottlenecks in your sales process.</p>
                 <p>See what you could improve to increase the cash you collect each month, without increasing your ad spend.</p>
               </div> : <p className="squeeze-lead">Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.</p>}
-              <form className="details-form squeeze-form" onSubmit={saveSqueeze}>
+              {view === 'squeeze' ? <div className="squeeze-start">
+                <button ref={squeezeSubmitRef} className="primary-cta" type="button" onClick={begin}>Start my assessment <ArrowRight size={19}/></button>
+                <p className="microcopy"><Clock3 size={15}/> Around 2 minutes</p>
+              </div> : <form className="details-form squeeze-form" onSubmit={saveSqueeze}>
                 <label><span>First name *</span><input ref={squeezeNameRef} required minLength={2} autoFocus={!reviewHero} autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
                 <label><span>Last name *</span><input required minLength={2} autoComplete="family-name" value={contact.lastName} onChange={e => setContact({...contact, lastName:e.target.value})} placeholder="e.g. Smith" /></label>
                 <label><span>Email *</span><input required type="email" autoComplete="email" value={contact.email} onChange={e => setContact({...contact, email:e.target.value})} placeholder="you@company.co.uk" /></label>
                 <label><span>Phone *</span>{phoneField}</label>
                 <label className="honey" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={contact.website} onChange={e => setContact({...contact, website:e.target.value})}/></label>
                 {error && <p className="form-error" role="alert">{error}</p>}
-                <button ref={squeezeSubmitRef} className="primary-cta" type="submit" disabled={busy}>{busy ? 'Saving your details…' : <>Start my assessment <ArrowRight size={19}/></>}</button>
+                <button ref={squeezeSubmitRef} className="primary-cta" type="submit" disabled={busy}>{busy ? 'Saving your details…' : <>Send my personalised analysis <ArrowRight size={19}/></>}</button>
                 <label className="check-row"><input required type="checkbox" checked={contact.consent} onChange={e => setContact({...contact, consent:e.target.checked})}/><span>Paul Broome Sales Mastery may contact me about my assessment and enquiry.</span></label>
-              </form>
+              </form>}
+              {view === 'contact' && <button type="button" className="back-link" onClick={back} disabled={busy}><ArrowLeft size={17}/> Back to my answers</button>}
             </div>
           </div>
         </section>
-        {reviewHero && <SocialProof cta="Start my assessment" onStart={returnToSqueezeForm} />}
-        {reviewHero && showStickyCta && <button type="button" className="primary-cta sticky-sales-cta squeeze-sticky-cta" onClick={returnToSqueezeForm}>
+        {reviewHero && view === 'squeeze' && <SocialProof cta="Start my assessment" onStart={returnToSqueezeForm} />}
+        {reviewHero && view === 'squeeze' && showStickyCta && <button type="button" className="primary-cta sticky-sales-cta squeeze-sticky-cta" onClick={returnToSqueezeForm}>
           Start my sales assessment <ArrowRight size={19} aria-hidden="true"/>
         </button>}
         {heroPreview && <a className="squeeze-live-link" href="/squeeze">Open the live assessment</a>}
@@ -821,7 +833,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
 
       {view === 'phone-verify' && (
         <section className="assessment-shell">
-          <Progress current={squeeze ? 1 : totalSteps} total={totalSteps}/>
+          <Progress current={totalSteps} total={totalSteps}/>
           <div className="split-card details-layout">
             <aside className="context-panel">
               <div className="mini-visual"><RevenueLeakGraphic /></div>
@@ -938,21 +950,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
         </section>
       )}
 
-      {view === 'contact' && (
-        squeeze ? (
-          <section className="assessment-shell">
-            <Progress current={totalSteps} total={totalSteps}/>
-            <div className="split-card details-layout squeeze-submit-card">
-              <aside className="context-panel"><div className="mini-visual"><RevenueLeakGraphic /></div></aside>
-              <div className="form-panel">
-                <p className="eyebrow compact"><span/> ASSESSMENT COMPLETE</p>
-                <h1 ref={headingRef} tabIndex={-1}>Preparing your sales leak snapshot…</h1>
-                <p className="squeeze-lead">One moment while we put your answers together.</p>
-                {error && <><p className="form-error" role="alert">{error}</p><button className="primary-cta" disabled={busy} onClick={() => { void submit(); }}>{busy ? 'Saving your assessment…' : 'Try again'} <ArrowRight size={19}/></button></>}
-              </div>
-            </div>
-          </section>
-        ) : (
+      {view === 'contact' && !squeeze && (
         <section className="assessment-shell">
           <Progress current={totalSteps} total={totalSteps}/>
           <div className="split-card details-layout">
@@ -978,7 +976,6 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
             </div>
           </div>
         </section>
-        )
       )}
 
       {view === 'booking' && result && (

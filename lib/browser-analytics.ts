@@ -2,7 +2,7 @@ import type { AnalyticsEvent, Journey } from './funnel-analytics';
 import { heroVersions, squeezeVersions, type HeroArm } from './homepage-test';
 import { utmKeys, type Attribution } from './analytics-attribution';
 
-type Visit = { id: string; lastActive: number; arm?: HeroArm; attribution?: Attribution };
+type Visit = { id: string; lastActive: number; arm?: HeroArm; attribution?: Attribution; flow?: string };
 const visits = new Map<Journey, Visit>();
 const idleLimit = 30 * 60 * 1000;
 
@@ -20,8 +20,10 @@ export function recordProgress(journey: Journey, event: AnalyticsEvent, question
       const value = params.get(key)?.trim();
       if (value) incoming[key] = value.slice(0, 120);
     }
-    if (!visit?.id || now - visit.lastActive >= idleLimit || (exposure && visit.arm !== exposure)) {
-      visit = { id: crypto.randomUUID(), lastActive: now, arm: exposure, attribution: incoming };
+    if (!visit?.id || now - visit.lastActive >= idleLimit || (exposure && visit.arm !== exposure)
+      || (journey === 'squeeze' && visit.flow !== 'sector-first')) {
+      visit = { id: crypto.randomUUID(), lastActive: now, arm: exposure ?? visit?.arm,
+        attribution: Object.keys(incoming).length ? incoming : visit?.attribution ?? {}, flow: 'sector-first' };
     }
     visit.attribution ??= incoming;
     visit.lastActive = now;

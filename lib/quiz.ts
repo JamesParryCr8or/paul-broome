@@ -97,6 +97,7 @@ export const questions = [
 ] as const;
 
 export type Question = (typeof questions)[number];
+export const squeezeQuestions: readonly Question[] = [...questions.slice(1), questions[0]];
 export type QuestionId = Question['id'];
 export type Answers = Record<QuestionId, string>;
 

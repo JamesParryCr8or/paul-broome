@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@libsql/client';
 import { eventSchema, writeProgress } from '../lib/turso-analytics';
+import { squeezeQuestions } from '../lib/quiz';
+import { steps } from '../lib/funnel-analytics';
+
+test('squeeze assessment puts sector first and contact verification after ad spend', () => {
+  assert.deepEqual(squeezeQuestions.map(question=>question.id), [
+    'sector','yearsTrading','appointments','salespeople','closeRate','biggestCost',
+    'averageOrderValue','biggestImprovement','timeline','adSpend',
+  ]);
+  assert.deepEqual(steps.squeeze.map(step=>step.id), [...squeezeQuestions.map(question=>question.id),'contact','phone-verify']);
+});
 
 test('retries, late views, conditional steps and active sessions do not inflate drop-off', async () => {
   const db = createClient({ url: 'file::memory:' });

@@ -10,13 +10,13 @@ test('UTM attribution survives retries and filters agree across cohorts, steps, 
   try {
     await db.executeMultiple(readFileSync('database/funnel_analytics.sql', 'utf8'));
     const session = crypto.randomUUID();
-    const base = { session, journey:'squeeze' as const, version:'squeeze-quotes-b' as const };
+    const base = { session, journey:'squeeze' as const, version:'squeeze-sector-b' as const };
     const attribution = { utm_source:'facebook', utm_medium:'paid_social', utm_campaign:'Scale & grow', utm_content:'portrait', utm_term:'roofing' };
     await writeProgress(db, { ...base, event:'session_start' });
     await writeProgress(db, { ...base, event:'question_view', question:'contact', attribution });
     await writeProgress(db, { ...base, event:'question_answer', question:'contact', attribution:{utm_source:'different'} });
-    await writeProgress(db, { ...base, event:'question_view', question:'adSpend' });
-    await writeProgress(db, { session:crypto.randomUUID(), journey:'squeeze', version:'squeeze-quotes-a', event:'question_view', question:'contact', attribution });
+    await writeProgress(db, { ...base, event:'question_view', question:'sector' });
+    await writeProgress(db, { session:crypto.randomUUID(), journey:'squeeze', version:'squeeze-sector-a', event:'question_view', question:'contact', attribution });
     await writeProgress(db, { session:crypto.randomUUID(), journey:'squeeze', event:'question_view', question:'contact' });
     const filters = reportFilters(new URLSearchParams({period:'all', ...attribution}));
     let report = await readReport(db,filters);
@@ -35,7 +35,7 @@ test('UTM attribution survives retries and filters agree across cohorts, steps, 
     await db.execute("UPDATE funnel_sessions SET last_activity_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-31 minutes')");
     report = await readReport(db,filters);
     assert.equal(report.questions.find(row=>row.question_id==='contact')!.dropped,1);
-    assert.equal(report.questions.find(row=>row.question_id==='adSpend')!.dropped,1);
+    assert.equal(report.questions.find(row=>row.question_id==='sector')!.dropped,1);
     const before = new Date(Date.now()+1000).toISOString();
     const first = await sessionPage(db,filters,'',before);
     const csv = await new Response(sessionCsvStream(db,filters,first,before)).text();
