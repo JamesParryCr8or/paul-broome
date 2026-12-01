@@ -253,7 +253,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   const totalSteps = questions.length + (squeeze ? 1 : 3);
   const question = questions[questionIndex];
   const journey = squeeze ? 'squeeze' : 'homepage';
-  const exposure = view === 'intro' ? heroArm : undefined;
+  const exposure = view === 'intro' || view === 'squeeze' ? heroArm : undefined;
   const analyticsStep = view === 'quiz' ? question.id : view === 'squeeze' ? 'contact'
     : view === 'contact' && squeeze ? undefined : ['name', 'company', 'contact', 'phone-verify'].includes(view) ? view : undefined;
   useEffect(() => {
@@ -515,6 +515,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
 
   async function saveSqueeze(event: FormEvent) {
     event.preventDefault();
+    if (heroPreview) { setError('This preview is for review. Open the live assessment to submit your details.'); return; }
     setError('');
     const phone = await validatedPhone();
     if (!phone) return;
@@ -753,22 +754,28 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
       )}
 
       {view === 'squeeze' && (
-        <section className="assessment-shell squeeze-shell">
+        <>
+        <section className={reviewHero ? 'assessment-shell squeeze-shell squeeze-review' : 'assessment-shell squeeze-shell'}>
           <Progress current={1} total={totalSteps}/>
           <div className="split-card details-layout">
-            <aside className="context-panel">
+            {reviewHero ? <aside className="squeeze-coach">
+              <Image src="/paul-pipeline-review.webp" alt="Paul Broome" width={510} height={510} sizes="(max-width:900px) 88px, 38vw" priority />
+              <div><h2>Paul Broome</h2><p>Home improvement sales coach</p>
+                <dl><div><dt>43+</dt><dd>years in direct sales</dd></div><div><dt>4,500+</dt><dd>deals closed</dd></div></dl>
+              </div>
+            </aside> : <aside className="context-panel">
               <div className="mini-visual"><RevenueLeakGraphic /></div>
               <p className="step-label">Private sales assessment</p>
               <h2>Find the leak costing your business sales.</h2>
               <p>Share your details first, then take the short assessment to reveal where your sales conversations may be losing value.</p>
               <div className="secure-note"><LockKeyhole size={17}/><span>Your details stay private. No spam or hard sell.</span></div>
-            </aside>
+            </aside>}
             <div className="form-panel">
-              <p className="eyebrow compact"><span/> START YOUR ASSESSMENT</p>
-              <h1 ref={headingRef} tabIndex={-1}>How well are you converting the leads you already have?</h1>
-              <p className="squeeze-lead">Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.</p>
+              <p className="eyebrow compact"><span/> {reviewHero ? 'FOR UK HOME IMPROVEMENT BUSINESSES' : 'START YOUR ASSESSMENT'}</p>
+              <h1 ref={headingRef} tabIndex={-1}>{reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
+              <p className="squeeze-lead">{reviewHero ? 'Which jobs go quiet after the survey? Take the two-minute assessment, then book your bespoke sales pipeline review with Paul Broome. Together you’ll pinpoint where homeowners hesitate and what your team can change before the next quote goes out.' : 'Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.'}</p>
               <form className="details-form squeeze-form" onSubmit={saveSqueeze}>
-                <label><span>First name *</span><input required minLength={2} autoFocus autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
+                <label><span>First name *</span><input required minLength={2} autoFocus={!reviewHero} autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
                 <label><span>Last name *</span><input required minLength={2} autoComplete="family-name" value={contact.lastName} onChange={e => setContact({...contact, lastName:e.target.value})} placeholder="e.g. Smith" /></label>
                 <label><span>Email *</span><input required type="email" autoComplete="email" value={contact.email} onChange={e => setContact({...contact, email:e.target.value})} placeholder="you@company.co.uk" /></label>
                 <label><span>Phone *</span>{phoneField}</label>
@@ -780,6 +787,9 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
             </div>
           </div>
         </section>
+        {reviewHero && <SocialProof cta="Start my assessment" onStart={() => document.querySelector<HTMLInputElement>('.squeeze-form input[autocomplete="given-name"]')?.focus()} />}
+        {heroPreview && <a className="squeeze-live-link" href="/squeeze">Open the live assessment</a>}
+        </>
       )}
 
       {view === 'phone-verify' && (

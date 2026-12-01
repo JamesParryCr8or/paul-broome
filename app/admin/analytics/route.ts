@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { analyticsDb } from '@/lib/turso-analytics';
 import { journeys, steps, type Journey } from '@/lib/funnel-analytics';
-import { heroVersions, isHeroArm } from '@/lib/homepage-test';
+import { heroVersions, squeezeVersions, isHeroArm } from '@/lib/homepage-test';
 
 const headers = {
   'Cache-Control': 'private, no-store',
@@ -27,8 +27,10 @@ export async function GET(request: Request) {
   const period = range === 'week' || range === 'all' ? range : 'month';
   const since = period === 'all' ? '' : new Date(Date.now() - (period === 'week' ? 7 : 30) * 86400000).toISOString();
   const arm = params.get('arm');
-  const selectedArm = journey === 'homepage' && isHeroArm(arm) ? arm : undefined;
-  const version = selectedArm ? heroVersions[selectedArm] : '';
+  const squeeze = journey === 'squeeze';
+  const versions = squeeze ? squeezeVersions : heroVersions;
+  const selectedArm = journey !== 'diagnostic' && isHeroArm(arm) ? arm : undefined;
+  const version = selectedArm ? versions[selectedArm] : '';
   const args = [journey, since, version, version];
   try {
     const [totals, questions, variants] = await analyticsDb().batch([
@@ -37,9 +39,10 @@ export async function GET(request: Request) {
       { sql: `SELECT question_id, sum(viewed) AS views, sum(viewed * answered) AS answers,
             sum(viewed * settled) AS settled, sum(viewed * settled * (1-answered) * (1-skipped)) AS dropped
           FROM question_session_progress WHERE funnel_id = ? AND started_at >= ? AND (? = '' OR funnel_version = ?) GROUP BY question_id`, args },
-      ...(journey === 'homepage' ? [{ sql: `SELECT funnel_version, count(*) AS visitors, sum(funnel_started) AS starts, count(completed_at) AS completions
-          FROM session_analytics WHERE funnel_id = 'homepage' AND started_at >= ? AND funnel_version IN (?, ?) GROUP BY funnel_version`,
-        args: [since, heroVersions.a, heroVersions.b] }] : []),
+      ...(journey !== 'diagnostic' ? [{ sql: `SELECT funnel_version, count(*) AS visitors, sum(funnel_started) AS starts, count(completed_at) AS completions,
+          sum(EXISTS(SELECT 1 FROM funnel_events e WHERE e.session_id = s.id AND e.event_type='question_view' AND e.question_id='adSpend')) AS reached_quiz
+          FROM session_analytics s WHERE funnel_id = ? AND started_at >= ? AND funnel_version IN (?, ?) GROUP BY funnel_version`,
+        args: [journey, since, versions.a, versions.b] }] : []),
     ], 'read');
     const summary = totals.rows[0];
     const byQuestion = new Map(questions.rows.map(row => [String(row.question_id), row]));
@@ -56,13 +59,14 @@ export async function GET(request: Request) {
     }
     const tabs = Object.entries(journeys).map(([id, label]) => link('journey='+id+'&amp;period='+period, label, id===journey)).join('');
     const periodsNav = Object.entries(periods).map(([id, label]) => link('journey='+journey+'&amp;period='+id+(selectedArm ? '&amp;arm='+selectedArm : ''), label, id===period)).join('');
-    const comparison = variants ? `<section><h2>Homepage A/B test</h2><p>Compare completed assessments per exposed session. Choose a version to see its step-by-step drop-off.</p>
-      <div class="scroll"><table><thead><tr><th>Homepage version</th><th>Sessions</th><th>Started</th><th>Completed</th><th>Completion rate</th></tr></thead><tbody>${(['a','b'] as const).map(id => {
-        const row = variants.rows.find(item => item.funnel_version === heroVersions[id]);
+    const comparison = variants ? `<section><h2>${squeeze ? 'Squeeze page A/B test' : 'Previous homepage A/B test'}</h2><p>${squeeze ? 'Compare the share of visitors who got through the contact form and reached the first quiz question.' : 'Compare completed assessments per exposed session.'} Choose a version to see its step-by-step drop-off.</p>
+      <div class="scroll"><table><thead><tr><th>Version</th><th>Sessions</th><th>${squeeze ? 'Reached quiz' : 'Started'}</th>${squeeze ? '<th>Form-to-quiz rate</th>' : ''}<th>Completed</th><th>Completion rate</th></tr></thead><tbody>${(['a','b'] as const).map(id => {
+        const row = variants.rows.find(item => item.funnel_version === versions[id]);
         const visits = Number(row?.visitors ?? 0);
         const completed = Number(row?.completions ?? 0);
-        const name = id === 'a' ? 'A · £660K sales mistake' : 'B · Bespoke pipeline review';
-        return `<tr><th>${link('journey=homepage&amp;period='+period+'&amp;arm='+id, name, selectedArm===id)}</th><td>${visits}</td><td>${row?.starts ?? 0}</td><td>${completed}</td><td>${visits ? (100*completed/visits).toFixed(1)+'%' : '—'}</td></tr>`;
+        const name = squeeze ? (id === 'a' ? 'A · Current assessment form' : 'B · Quotes into signed jobs') : (id === 'a' ? 'A · £660K sales mistake' : 'B · Bespoke pipeline review');
+        const reached = Number(row?.reached_quiz ?? 0);
+        return `<tr><th>${link('journey='+journey+'&amp;period='+period+'&amp;arm='+id, name, selectedArm===id)}</th><td>${visits}</td><td>${squeeze ? reached : row?.starts ?? 0}</td>${squeeze ? '<td>'+(visits ? (100*reached/visits).toFixed(1)+'%' : '—')+'</td>' : ''}<td>${completed}</td><td>${visits ? (100*completed/visits).toFixed(1)+'%' : '—'}</td></tr>`;
       }).join('')}</tbody></table></div></section>` : '';
     return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <title>Funnel analytics · Paul Broome</title><style>

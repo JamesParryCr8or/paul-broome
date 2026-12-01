@@ -43,5 +43,15 @@ test('homepage exposures keep their original version on retries and legacy sessi
     const result = await db.execute('SELECT funnel_version, count(*), count(completed_at) FROM session_analytics GROUP BY funnel_version ORDER BY funnel_version');
     assert.deepEqual(result.rows.map(row => Array.from(row)), [['1',1,0],['pipeline-review-a',1,0],['pipeline-review-b',1,1]]);
     assert.equal(eventSchema.safeParse({ session: crypto.randomUUID(), journey: 'squeeze', version: 'pipeline-review-b', event: 'session_start' }).success, false);
+    const squeeze = { session: crypto.randomUUID(), journey: 'squeeze', version: 'squeeze-quotes-b', event: 'question_view', question: 'contact' } as const;
+    assert.equal(eventSchema.safeParse(squeeze).success, true);
+    assert.equal(eventSchema.safeParse({ ...squeeze, journey: 'homepage' }).success, false);
+    await writeProgress(db, squeeze);
+    await writeProgress(db, { ...squeeze, question: 'adSpend' });
+    await writeProgress(db, { ...squeeze, question: 'adSpend' });
+    const reached = await db.execute(`SELECT count(*) n FROM session_analytics s
+      WHERE funnel_id='squeeze' AND funnel_version='squeeze-quotes-b' AND EXISTS (
+        SELECT 1 FROM funnel_events e WHERE e.session_id=s.id AND question_id='adSpend' AND event_type='question_view')`);
+    assert.equal(reached.rows[0].n, 1);
   } finally { db.close(); }
 });

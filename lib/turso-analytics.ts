@@ -1,7 +1,7 @@
 import { createClient, type Client, type InStatement } from '@libsql/client/web';
 import { z } from 'zod';
 import { steps } from './funnel-analytics';
-import { heroVersions } from './homepage-test';
+import { heroVersions, squeezeVersions } from './homepage-test';
 
 let client: Client | undefined;
 export function analyticsDb() {
@@ -15,10 +15,11 @@ export const eventSchema = z.object({
   session: z.string().uuid(), journey: z.enum(['homepage', 'squeeze', 'diagnostic']),
   event: z.enum(['session_start', 'question_view', 'question_answer', 'funnel_complete']),
   question: z.string().max(40).optional(), source: z.string().max(120).nullish(), campaign: z.string().max(120).nullish(),
-  version: z.enum([heroVersions.a, heroVersions.b]).optional(),
+  version: z.enum([heroVersions.a, heroVersions.b, squeezeVersions.a, squeezeVersions.b]).optional(),
 }).strict().refine(({ question, event, journey }) => event.startsWith('question_')
   ? steps[journey].some(step => step.id === question) : question === undefined)
-  .refine(({ journey, version }) => !version || journey === 'homepage');
+  .refine(({ journey, version }) => !version || (journey === 'homepage' && (version === heroVersions.a || version === heroVersions.b))
+    || (journey === 'squeeze' && (version === squeezeVersions.a || version === squeezeVersions.b)));
 
 export async function writeProgress(db: Client, payload: z.infer<typeof eventSchema>) {
   const { session, journey, event, question, source, campaign } = payload;
