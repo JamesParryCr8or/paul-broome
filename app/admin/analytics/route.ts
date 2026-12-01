@@ -7,7 +7,7 @@ import { readReport, reportFilters, sessionPage, sessionCsvStream } from '@/lib/
 export const maxDuration = 60;
 const headers = {
   'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; img-src 'self' https://paul-broome.vercel.app; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const escape = (value: unknown) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -94,7 +94,9 @@ export async function GET(request: Request) {
     const daily = data.daily.map(row => `<tr><th scope="row">${escape(row.day)}</th><td>${number(row.sessions)}</td><td>${number(row.contacts)}</td><td>${number(row.quiz)}</td><td>${number(row.completed)}</td><td>${rate(row.completed,row.sessions)}</td></tr>`).join('');
     const updated = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London',dateStyle:'medium',timeStyle:'short'}).format(new Date());
     return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>Funnel analytics · Paul Broome</title><style>
+      <title>Funnel analytics · Paul Broome</title>
+      <link rel="icon" href="https://paul-broome.vercel.app/_next/image?url=https%3A%2F%2Fres.cloudinary.com%2Fdzaleq73i%2Fimage%2Fupload%2Fq_auto%2Ff_auto%2Fv1778512410%2F6865401885221373497a2d33_hk2yba.png&amp;w=750&amp;q=75">
+      <style>
       *{box-sizing:border-box}body{margin:0;background:#f6f7f3;color:#152d30;font:15px/1.5 system-ui,sans-serif}
       main{max-width:1440px;margin:auto;padding:40px 24px}header{border-bottom:1px solid #bccac8;padding-bottom:16px}
       h1{font-size:clamp(32px,5vw,56px);letter-spacing:-.05em;line-height:1.1;margin:8px 0 22px}
