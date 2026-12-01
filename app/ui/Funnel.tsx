@@ -795,9 +795,8 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
               <h1 ref={headingRef} tabIndex={-1}>{reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
               </div>
               {reviewHero ? <div className="squeeze-lead squeeze-review-copy">
-                <p>Which jobs go quiet after the survey?</p>
-                <p>Take the two-minute assessment, then book your bespoke sales pipeline review with Paul Broome.</p>
-                <p>Together you’ll pinpoint where homeowners hesitate and what your team can change before the next quote goes out.</p>
+                <p>Take the two-minute sales assessment to identify bottlenecks in your sales process.</p>
+                <p>See what you could improve to increase the cash you collect each month, without increasing your ad spend.</p>
               </div> : <p className="squeeze-lead">Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.</p>}
               <form className="details-form squeeze-form" onSubmit={saveSqueeze}>
                 <label><span>First name *</span><input ref={squeezeNameRef} required minLength={2} autoFocus={!reviewHero} autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
