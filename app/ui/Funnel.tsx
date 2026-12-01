@@ -248,6 +248,8 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   const advanceTimer = useRef<number | null>(null);
   const squeezeSubmissionStarted = useRef(false);
   const heroCtaRef = useRef<HTMLButtonElement>(null);
+  const squeezeSubmitRef = useRef<HTMLButtonElement>(null);
+  const squeezeNameRef = useRef<HTMLInputElement>(null);
   const [showStickyCta, setShowStickyCta] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
   const totalSteps = questions.length + (squeeze ? 1 : 3);
@@ -369,6 +371,18 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   }, []);
 
   useEffect(() => {
+    if (view === 'squeeze' && reviewHero) {
+      const submit = squeezeSubmitRef.current;
+      if (!submit) return;
+      const update = () => setShowStickyCta(submit.getBoundingClientRect().bottom <= 0);
+      update();
+      window.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      return () => {
+        window.removeEventListener('scroll', update);
+        window.removeEventListener('resize', update);
+      };
+    }
     if (squeeze || view !== 'intro' || !heroCtaRef.current) {
       setShowStickyCta(false);
       return;
@@ -376,7 +390,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     const observer = new IntersectionObserver(([entry]) => setShowStickyCta(!entry.isIntersecting), { threshold: 0.2 });
     observer.observe(heroCtaRef.current);
     return () => observer.disconnect();
-  }, [squeeze, view]);
+  }, [reviewHero, squeeze, view]);
 
   useEffect(() => {
     if (!squeeze || view !== 'contact' || squeezeSubmissionStarted.current) return;
@@ -479,6 +493,11 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     setQuestionIndex(0);
     setView('quiz');
     track('sales_leak_assessment_started');
+  }
+
+  function returnToSqueezeForm() {
+    squeezeNameRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    squeezeNameRef.current?.focus({ preventScroll: true });
   }
 
   function saveName(event: FormEvent) {
@@ -775,19 +794,22 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
               <h1 ref={headingRef} tabIndex={-1}>{reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
               <p className="squeeze-lead">{reviewHero ? 'Which jobs go quiet after the survey? Take the two-minute assessment, then book your bespoke sales pipeline review with Paul Broome. Together you’ll pinpoint where homeowners hesitate and what your team can change before the next quote goes out.' : 'Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.'}</p>
               <form className="details-form squeeze-form" onSubmit={saveSqueeze}>
-                <label><span>First name *</span><input required minLength={2} autoFocus={!reviewHero} autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
+                <label><span>First name *</span><input ref={squeezeNameRef} required minLength={2} autoFocus={!reviewHero} autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
                 <label><span>Last name *</span><input required minLength={2} autoComplete="family-name" value={contact.lastName} onChange={e => setContact({...contact, lastName:e.target.value})} placeholder="e.g. Smith" /></label>
                 <label><span>Email *</span><input required type="email" autoComplete="email" value={contact.email} onChange={e => setContact({...contact, email:e.target.value})} placeholder="you@company.co.uk" /></label>
                 <label><span>Phone *</span>{phoneField}</label>
                 <label className="honey" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={contact.website} onChange={e => setContact({...contact, website:e.target.value})}/></label>
                 {error && <p className="form-error" role="alert">{error}</p>}
-                <button className="primary-cta" type="submit" disabled={busy}>{busy ? 'Saving your details…' : <>Start my assessment <ArrowRight size={19}/></>}</button>
+                <button ref={squeezeSubmitRef} className="primary-cta" type="submit" disabled={busy}>{busy ? 'Saving your details…' : <>Start my assessment <ArrowRight size={19}/></>}</button>
                 <label className="check-row"><input required type="checkbox" checked={contact.consent} onChange={e => setContact({...contact, consent:e.target.checked})}/><span>Paul Broome Sales Mastery may contact me about my assessment and enquiry.</span></label>
               </form>
             </div>
           </div>
         </section>
-        {reviewHero && <SocialProof cta="Start my assessment" onStart={() => document.querySelector<HTMLInputElement>('.squeeze-form input[autocomplete="given-name"]')?.focus()} />}
+        {reviewHero && <SocialProof cta="Start my assessment" onStart={returnToSqueezeForm} />}
+        {reviewHero && showStickyCta && <button type="button" className="primary-cta sticky-sales-cta squeeze-sticky-cta" onClick={returnToSqueezeForm}>
+          Start my sales assessment <ArrowRight size={19} aria-hidden="true"/>
+        </button>}
         {heroPreview && <a className="squeeze-live-link" href="/squeeze">Open the live assessment</a>}
         </>
       )}

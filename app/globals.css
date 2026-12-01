@@ -334,6 +334,7 @@ h1[tabindex="-1"]:focus { outline:none; }
   .hero-cta { min-height:54px; }
   .primary-cta { width:100%; }
   .sticky-sales-cta { right:10px; bottom:10px; width:calc(100% - 20px); }
+  .squeeze-sticky-cta { bottom:calc(10px + env(safe-area-inset-bottom, 0px)); }
   .microcopy { margin-top:12px; font-size:9px; }
   .proof-row { margin-top:24px; padding-top:17px; }
   .proof-row div { padding:0 10px; }
