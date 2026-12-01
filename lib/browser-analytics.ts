@@ -1,7 +1,8 @@
 import type { AnalyticsEvent, Journey } from './funnel-analytics';
 import { heroVersions, squeezeVersions, type HeroArm } from './homepage-test';
+import { utmKeys, type Attribution } from './analytics-attribution';
 
-type Visit = { id: string; lastActive: number; arm?: HeroArm };
+type Visit = { id: string; lastActive: number; arm?: HeroArm; attribution?: Attribution };
 const visits = new Map<Journey, Visit>();
 const idleLimit = 30 * 60 * 1000;
 
@@ -13,16 +14,22 @@ export function recordProgress(journey: Journey, event: AnalyticsEvent, question
       try { visit = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch {}
     }
     const now = Date.now();
-    if (!visit?.id || now - visit.lastActive >= idleLimit || (exposure && visit.arm !== exposure)) {
-      visit = { id: crypto.randomUUID(), lastActive: now, arm: exposure };
+    const params = new URLSearchParams(location.search);
+    const incoming: Attribution = {};
+    for (const key of utmKeys) {
+      const value = params.get(key)?.trim();
+      if (value) incoming[key] = value.slice(0, 120);
     }
+    if (!visit?.id || now - visit.lastActive >= idleLimit || (exposure && visit.arm !== exposure)) {
+      visit = { id: crypto.randomUUID(), lastActive: now, arm: exposure, attribution: incoming };
+    }
+    visit.attribution ??= incoming;
     visit.lastActive = now;
     visits.set(journey, visit);
     try { sessionStorage.setItem(key, JSON.stringify(visit)); } catch {}
-    const params = new URLSearchParams(location.search);
     const body = JSON.stringify({ session: visit.id, journey, event, question,
       version: visit.arm ? (journey === 'squeeze' ? squeezeVersions : heroVersions)[visit.arm] : undefined,
-      source: params.get('utm_source')?.slice(0, 120), campaign: params.get('utm_campaign')?.slice(0, 120) });
+      attribution: visit.attribution });
     const send = () => fetch('/api/analytics/events', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true,
     });

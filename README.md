@@ -100,6 +100,8 @@ Open `/admin/analytics` with username `analytics` and the server-side `ANALYTICS
 
 The event API accepts step IDs, session IDs, and optional campaign/source tags. Names, contact details and free-text answers stay out of the analytics events.
 
+The analytics dashboard also supports custom UTC session-start dates, cohort selection, all five standard UTM filters, daily cohorts and a filtered session CSV. New sessions preserve their landing UTM source, medium, campaign, content and term across reloads. Historical missing values remain empty. The A/B comparison applies the selected dates and UTM tags to both versions, while the summary, step table, daily table and export follow the selected cohort too. Step continuation and drop-off rates use everyone who reached that step, with recent unanswered steps shown as in progress.
+
 The browser pushes non-PII events to `window.dataLayer`:
 
 - `sales_leak_page_view`
