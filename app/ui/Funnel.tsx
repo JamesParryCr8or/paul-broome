@@ -729,7 +729,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   }
 
   return (
-    <main className="site-shell">
+    <main className={squeeze && reviewHero && view === 'squeeze' ? 'site-shell squeeze-review-page' : 'site-shell'}>
       {preview && <div className="preview-note"><ShieldCheck size={14}/> Safe preview — details are validated but not stored or sent.</div>}
       <header className="topbar"><Brand /><div className="header-trust"><ShieldCheck size={16}/><span>Private business assessment</span></div></header>
       <div className="calendar-preload" aria-hidden="true">
