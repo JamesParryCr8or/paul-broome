@@ -21,9 +21,9 @@ export function recordProgress(journey: Journey, event: AnalyticsEvent, question
       if (value) incoming[key] = value.slice(0, 120);
     }
     if (!visit?.id || now - visit.lastActive >= idleLimit || (exposure && visit.arm !== exposure)
-      || (journey === 'squeeze' && visit.flow !== 'sector-first')) {
+      || (journey === 'squeeze' && visit.flow !== 'email-before-phone')) {
       visit = { id: crypto.randomUUID(), lastActive: now, arm: exposure ?? visit?.arm,
-        attribution: Object.keys(incoming).length ? incoming : visit?.attribution ?? {}, flow: 'sector-first' };
+        attribution: Object.keys(incoming).length ? incoming : visit?.attribution ?? {}, flow: 'email-before-phone' };
     }
     visit.attribution ??= incoming;
     visit.lastActive = now;

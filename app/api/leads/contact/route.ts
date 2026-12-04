@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createSqueezeGhlContact, hasGhlDirectSync, isTrustedRequestOrigin, signGhlContactId } from '@/lib/server';
+import { createSqueezeGhlContact, hasGhlDirectSync, isTrustedRequestOrigin, signGhlContactId, verifyGhlContactId } from '@/lib/server';
 import { phoneSchema } from '@/lib/phone';
 import { partialAnswersSchema } from '@/lib/quiz';
 import { emailVerificationAllowed, verifyGhlEmail } from '@/lib/email-verification';
@@ -11,12 +11,16 @@ export const maxDuration = 20;
 const contactSchema = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(2).max(100),
+  firstName: z.string().trim().min(2).max(100).optional(),
+  lastName: z.string().trim().min(2).max(100).optional(),
   email: z.string().trim().email().max(254),
   phone: phoneSchema,
   consent: z.literal(true),
   marketing: z.boolean(),
   website: z.literal(''),
   answers: partialAnswersSchema.optional(),
+  emailContactId: z.string().max(100).optional(),
+  emailContactToken: z.string().max(64).optional(),
 });
 
 export async function POST(request: Request) {
@@ -31,6 +35,8 @@ export async function POST(request: Request) {
   if (process.env.LEAD_CAPTURE_ENABLED !== 'true') return Response.json({ preview: true });
   if (phoneVerificationEnabled() && !verifyPhoneProof(parsed.data.id, parsed.data.phone, (payload as Record<string, unknown>).phoneProof))
     return Response.json({ error: 'Please verify your phone number before continuing.' }, { status: 403 });
+  if (parsed.data.emailContactId && !verifyGhlContactId('email:'+parsed.data.id, parsed.data.emailContactId, parsed.data.emailContactToken || ''))
+    return Response.json({error:'Your saved email details could not be verified. Please return to the email step.'},{status:403});
   if (!hasGhlDirectSync()) return Response.json({ error: 'Enquiries are temporarily unavailable. Please try again shortly.' }, { status: 503 });
   try {
     if (!await emailVerificationAllowed(request))
@@ -42,7 +48,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'We couldn’t verify your email right now. Please try again.' }, { status: 503 });
   }
   try {
-    const contactId = await createSqueezeGhlContact(parsed.data, process.env.APP_ORIGIN || new URL(request.url).origin);
+    const contactId = await createSqueezeGhlContact(parsed.data, process.env.APP_ORIGIN || new URL(request.url).origin, parsed.data.emailContactId);
     return Response.json({ preview: false, contactId, contactToken: signGhlContactId(parsed.data.id, contactId) });
   } catch (error) {
     console.error('[lead capture] initial contact creation failed', error);

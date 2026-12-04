@@ -1,7 +1,7 @@
 import type { Client, InValue, Row } from '@libsql/client';
 import { utmKeys } from './analytics-attribution';
 import { reportJourneys } from './funnel-analytics';
-import { squeezeVersions } from './homepage-test';
+import { squeezeVersions, sectorFirstVersions } from './homepage-test';
 
 export function reportFilters(params: URLSearchParams, now = new Date()) {
   const requested = params.get('journey') || '';
@@ -43,7 +43,7 @@ export type ReportFilters = ReturnType<typeof reportFilters>;
 
 const milestone = (question: string, event: string) => `EXISTS(SELECT 1 FROM funnel_events e WHERE e.session_id=s.id AND e.question_id='${question}' AND e.event_type='${event}')`;
 const quizStarted = `CASE WHEN s.funnel_id='diagnostic' THEN ${milestone('offerAndAov','question_view')}
-  WHEN s.funnel_id='squeeze' AND s.funnel_version IN ('${squeezeVersions.a}','${squeezeVersions.b}')
+  WHEN s.funnel_id='squeeze' AND s.funnel_version IN ('${squeezeVersions.a}','${squeezeVersions.b}','${sectorFirstVersions.a}','${sectorFirstVersions.b}')
   THEN ${milestone('sector','question_view')} ELSE ${milestone('adSpend','question_view')} END`;
 const metrics = `count(*) AS sessions, count(s.completed_at) AS completed,
   sum(${milestone('contact', 'question_answer')}) AS contacts,

@@ -83,7 +83,7 @@ export async function GET(request: Request) {
         const row = experiment.find(item => item.funnel_version === versions[id]);
         const name = id==='a'?'A · Current assessment form':'B · Quotes into signed jobs';
         return `<tr><th>${link({arm:id},name,arm===id)}</th><td>${number(row?.sessions)}</td><td>${number(row?.contacts)}</td><td>${number(row?.verified)}</td><td>${number(row?.quiz)}</td><td>${rate(row?.quiz,row?.sessions)}</td><td>${number(row?.completed)}</td><td>${rate(row?.completed,row?.sessions)}</td></tr>`;
-      }).join('')}</tbody></table></div><p class="note">Contact step passed records the form advancing to verification or the quiz. SMS totals cover visitors who were asked for a code.</p></section>`;
+      }).join('')}</tbody></table></div><p class="note">In the current flow, name and email are saved when the contact step is passed. Phone number and SMS verification follow. SMS totals cover visitors who were asked for a code.</p></section>`;
     const cards = [
       ['Sessions',total.sessions,'Visits in the selected cohort'],
       ['Contact step passed',total.contacts,rate(total.contacts,total.sessions)+' of sessions'],
@@ -120,7 +120,7 @@ export async function GET(request: Request) {
       <form method="get"><input type="hidden" name="journey" value="${journey}"><input type="hidden" name="period" value="custom">
       <label>From (UTC)<input type="date" name="from" value="${filters.from}"></label><label>To (UTC)<input type="date" name="to" value="${filters.to}"></label>
       <label>Cohort<select name="arm">${journey==='diagnostic'?'<option value="all">All sessions</option>':cohortOptions}</select></label>${fields}<button type="submit">Apply filters</button></form>
-      <p class="note">Counts follow the session start date in UTC. UTM filters match saved landing values. The current experiment uses the sector-first quiz with contact details at the end. Earlier journeys appear under Outside current experiment.</p>
+      <p class="note">Counts follow the session start date in UTC. UTM filters match saved landing values. The current experiment saves name and email before the separate phone step. Earlier journeys appear under Outside current experiment.</p>
       <section><div class="tablehead"><h2>${escape(cohortNames[arm as keyof typeof cohortNames])}</h2>${link({export:'sessions'},'Export sessions CSV')}</div>
       <div class="stats">${cards.map(([title,value,description])=>`<div class="stat">${title}<strong>${number(value)}</strong><span class="note">${description}</span></div>`).join('')}</div></section>
       ${comparison}<section><h2>Step-by-step funnel</h2><p>Each session counts once per step. Continued records an answer or advance. An unanswered step is in progress until completion or 30 minutes of inactivity, then counts as a drop-off. Both rates use everyone who reached the step.</p>

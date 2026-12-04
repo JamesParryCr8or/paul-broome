@@ -6,12 +6,12 @@ import { eventSchema, writeProgress } from '../lib/turso-analytics';
 import { squeezeQuestions } from '../lib/quiz';
 import { steps } from '../lib/funnel-analytics';
 
-test('squeeze assessment puts sector first and contact verification after ad spend', () => {
+test('squeeze assessment puts ad spend after close rate and splits email from phone', () => {
   assert.deepEqual(squeezeQuestions.map(question=>question.id), [
-    'sector','yearsTrading','appointments','salespeople','closeRate','biggestCost',
-    'averageOrderValue','biggestImprovement','timeline','adSpend',
+    'sector','yearsTrading','appointments','salespeople','closeRate','adSpend','biggestCost',
+    'averageOrderValue','biggestImprovement','timeline',
   ]);
-  assert.deepEqual(steps.squeeze.map(step=>step.id), [...squeezeQuestions.map(question=>question.id),'contact','phone-verify']);
+  assert.deepEqual(steps.squeeze.map(step=>step.id), [...squeezeQuestions.map(question=>question.id),'contact','phone','phone-verify']);
 });
 
 test('retries, late views, conditional steps and active sessions do not inflate drop-off', async () => {

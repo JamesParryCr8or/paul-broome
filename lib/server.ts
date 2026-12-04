@@ -70,7 +70,7 @@ export function isTrustedRequestOrigin(request: Request) {
     return trusted.has(origin);
 }
 function customFields(values: Record<string,string>, fields: Record<string,string>) { return Object.entries(fields).filter(([key]) => values[key] !== undefined).map(([key,id]) => ({id,fieldValue:values[key]})); }
-function leadNames(lead: Lead) {
+function leadNames(lead: Pick<Lead, 'name' | 'firstName' | 'lastName'>) {
     const firstName = lead.firstName?.trim();
     const lastName = lead.lastName?.trim();
     if (firstName || lastName) return { firstName: firstName || undefined, lastName: lastName || undefined };
@@ -93,16 +93,16 @@ async function enrolGhlWorkflow(contactId: string, workflowId: string) {
     if (result?.succeeded === false) throw new Error('CRM workflow enrolment was declined');
     console.info('[ghl] workflow enrolment succeeded', { contactId, workflowId });
 }
-async function upsertGhl(name: string, email: string, phone: string, company: string | undefined, source: string, values: Record<string,string>, fields: Record<string,string>) {
+async function upsertGhl(name: string, email: string, phone: string, company: string | undefined, source: string, values: Record<string,string>, fields: Record<string,string>, identity?: {firstName:string;lastName:string}) {
     const token = ghlToken(); if (!token || !process.env.GHL_LOCATION_ID) throw new Error('CRM not configured');
-    const names = name.trim().split(/\s+/).filter(Boolean);
-    const response = await fetch('https://services.leadconnectorhq.com/contacts/upsert',{method:'POST',headers:{Authorization:`Bearer ${token}`,Version:'v3','Content-Type':'application/json'},body:JSON.stringify({locationId:process.env.GHL_LOCATION_ID,firstName:names[0]||undefined,lastName:names.slice(1).join(' ')||undefined,email:email||undefined,phone:phone||undefined,companyName:company||undefined,source,customFields:customFields(values,fields)}),signal:AbortSignal.timeout(12000)});
+    const names = leadNames({name,firstName:identity?.firstName,lastName:identity?.lastName});
+    const response = await fetch('https://services.leadconnectorhq.com/contacts/upsert',{method:'POST',headers:{Authorization:`Bearer ${token}`,Version:'v3','Content-Type':'application/json'},body:JSON.stringify({locationId:process.env.GHL_LOCATION_ID,firstName:names.firstName,lastName:names.lastName,email:email||undefined,phone:phone||undefined,companyName:company||undefined,source,customFields:customFields(values,fields)}),signal:AbortSignal.timeout(12000)});
     if (!response.ok) throw new Error(`CRM status ${response.status}`);
     const contactId = (await response.json()).contact?.id as string | undefined;
     if (!contactId) throw new Error('CRM missing contact ID');
     return contactId;
 }
-async function updateGhl(contactId: string, lead: Lead) {
+async function updateGhl(contactId: string, lead: Pick<Lead,'name'|'email'|'phone'> & Partial<Pick<Lead,'firstName'|'lastName'|'company'>> & {answers:Partial<Answers>}) {
     const token = ghlToken();
     if (!token) throw new Error('CRM not configured');
     const names = leadNames(lead);
@@ -119,8 +119,17 @@ async function updateGhl(contactId: string, lead: Lead) {
     console.info('[ghl] assessment contact updated', { contactId });
     return contactId;
 }
-export async function createSqueezeGhlContact(contact: {id:string;name:string;email:string;phone:string;answers?:Partial<Answers>}, origin: string) {
-    const contactId = await upsertGhl(contact.name,contact.email,contact.phone,undefined,'Paul Broome Sales Leak Assessment',{},assessmentGhlFields);
+export async function saveSqueezeEmailContact(contact: {name:string;firstName:string;lastName:string;email:string;answers:Partial<Answers>}) {
+    const values = Object.fromEntries(Object.entries(contact.answers).filter((entry): entry is [string,string] => typeof entry[1]==='string')
+      .map(([key,value]) => [key,label(key as QuestionId,value)]));
+    const contactId = await upsertGhl(contact.name,contact.email,'',undefined,'Paul Broome Sales Leak Assessment',values,assessmentGhlFields,contact);
+    await addGhlTag(contactId,'cr8or_ai_squeeze_page');
+    return contactId;
+}
+export async function createSqueezeGhlContact(contact: {id:string;name:string;firstName?:string;lastName?:string;email:string;phone:string;answers?:Partial<Answers>}, origin: string, emailContactId?: string) {
+    const contactId = emailContactId
+      ? await updateGhl(emailContactId,{...contact,answers:contact.answers||{}})
+      : await upsertGhl(contact.name,contact.email,contact.phone,undefined,'Paul Broome Sales Leak Assessment',{},assessmentGhlFields);
     await addGhlTag(contactId, 'cr8or_ai_squeeze_page');
     const answers = contact.answers || {};
     const next = squeezeQuestions.find(question => !answers[question.id]);

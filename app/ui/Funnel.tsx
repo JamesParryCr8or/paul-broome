@@ -16,7 +16,7 @@ import { trackLeadOnce } from '@/lib/lead-tracking';
 import { recordProgress } from '@/lib/browser-analytics';
 import type { HeroArm } from '@/lib/homepage-test';
 
-type View = 'intro' | 'squeeze' | 'name' | 'company' | 'quiz' | 'contact' | 'phone-verify' | 'booking';
+type View = 'intro' | 'squeeze' | 'name' | 'company' | 'quiz' | 'contact' | 'phone' | 'phone-verify' | 'booking';
 type Result = { preview: boolean; route: 'training'; score: number; tier: string; nextStepUrl?: string };
 type Contact = { firstName: string; lastName: string; company: string; countryCode: string; countryIso: string; phone: string; email: string; consent: boolean; marketing: boolean; website: string };
 
@@ -243,6 +243,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   const submissionId = useRef('');
   const ghlContactId = useRef('');
   const ghlContactToken = useRef('');
+  const emailCapture = useRef<{id:string;token:string;email:string;firstName:string;lastName:string}|null>(null);
   const latestAnswers = useRef<Partial<Answers>>({});
   const progressQueue = useRef<Promise<void>>(Promise.resolve());
   const attribution = useRef<Record<string, string>>({});
@@ -252,12 +253,13 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   const squeezeNameRef = useRef<HTMLInputElement>(null);
   const [showStickyCta, setShowStickyCta] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
-  const totalSteps = questions.length + (squeeze ? 1 : 3);
+  const totalSteps = questions.length + (squeeze ? 2 : 3);
+  const isContactStep = view === 'contact' || view === 'phone';
   const question = questions[questionIndex];
   const journey = squeeze ? 'squeeze' : 'homepage';
   const exposure = squeeze ? heroArm : view === 'intro' ? heroArm : undefined;
   const analyticsStep = view === 'quiz' ? question.id
-    : ['name', 'company', 'contact', 'phone-verify'].includes(view) ? view : undefined;
+    : ['name', 'company', 'contact', 'phone', 'phone-verify'].includes(view) ? view : undefined;
   useEffect(() => {
     if (draftReady && !preview) recordProgress(journey, 'session_start', undefined, exposure);
   }, [draftReady, journey, preview, exposure]);
@@ -285,7 +287,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
       localStorage.setItem(LEAD_ID_KEY, submissionId.current);
       const draft = JSON.parse(localStorage.getItem(`${ASSESSMENT_DRAFT_PREFIX}${submissionId.current}`) || 'null');
       if (draft?.funnel === (squeeze ? 'squeeze' : 'homepage') && Date.now() - draft.savedAt < 30 * 86400000) {
-        const validViews: View[] = squeeze ? ['squeeze', 'quiz', 'contact', 'phone-verify', 'booking'] : ['intro', 'quiz', 'name', 'company', 'contact', 'phone-verify', 'booking'];
+        const validViews: View[] = squeeze ? ['squeeze', 'quiz', 'contact', 'phone', 'phone-verify', 'booking'] : ['intro', 'quiz', 'name', 'company', 'contact', 'phone-verify', 'booking'];
         if (validViews.includes(draft.view)) {
           if (draft.answers && typeof draft.answers === 'object') { setAnswers(draft.answers); latestAnswers.current = draft.answers; }
           if (draft.contact && typeof draft.contact === 'object') setContact(current => ({ ...current, ...draft.contact,
@@ -295,13 +297,15 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
             setView(draft.view === 'phone-verify' ? (squeeze ? 'squeeze' : 'contact') : draft.view);
             if (squeeze && draft.view !== 'booking') {
               const firstMissing = squeezeQuestions.findIndex(item => !draft.answers?.[item.id]);
-              if (draft.quizOrder !== 'sector-first') {
+              if (draft.quizOrder !== 'spend-after-close') {
                 setQuestionIndex(Math.max(0, firstMissing));
                 setView(firstMissing < 0 ? 'contact' : draft.view === 'squeeze' && !Object.keys(draft.answers || {}).length ? 'squeeze' : 'quiz');
               } else {
                 const restoredIndex = squeezeQuestions.findIndex(item => item.id === draft.questionId);
                 if (restoredIndex >= 0) setQuestionIndex(restoredIndex);
-                if (draft.view === 'phone-verify') setView('contact');
+                if (draft.emailCapture?.id && draft.emailCapture?.token) emailCapture.current=draft.emailCapture;
+                if (draft.view === 'phone-verify') setView(emailCapture.current ? 'phone' : 'contact');
+                if (draft.view === 'phone' && !emailCapture.current) setView('contact');
               }
             }
             if (draft.result) setResult(draft.result);
@@ -373,7 +377,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     if (!draftReady || !submissionId.current) return;
     try {
       localStorage.setItem(`${ASSESSMENT_DRAFT_PREFIX}${submissionId.current}`, JSON.stringify({
-        funnel: squeeze ? 'squeeze' : 'homepage', view, questionIndex, questionId:question.id, quizOrder:squeeze ? 'sector-first' : 'original', answers,
+        funnel: squeeze ? 'squeeze' : 'homepage', view, questionIndex, questionId:question.id, quizOrder:squeeze ? 'spend-after-close' : 'original', answers, emailCapture:emailCapture.current,
         contact: { ...contact, website: '' }, result, savedAt: Date.now(),
       }));
     } catch {}
@@ -436,7 +440,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     <small className="phone-country-label">{contact.countryIso === 'GB' ? 'UK' : contact.countryIso} · {contact.countryCode}</small>
   </div>;
   useEffect(() => {
-    if (view !== 'squeeze' && view !== 'contact') return;
+    if (view !== 'squeeze' && view !== 'contact' && view !== 'phone') return;
     const input = phoneInputRef.current?.getInstance();
     void input?.promise.then(() => {
       const selected = input.getSelectedCountry();
@@ -540,6 +544,32 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
     return input.getNumber();
   }
 
+  async function saveEmailDetails(event: FormEvent) {
+    event.preventDefault();
+    if (heroPreview) {setError('Open the live assessment to submit your details.');return;}
+    setError('');
+    setBusy(true);
+    try {
+      if (!preview) {
+        const response=await fetch('/api/leads/email',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:submissionId.current,firstName,lastName,email:contact.email,consent:contact.consent,website:contact.website,answers})});
+        const data=await response.json();
+        if (!response.ok) throw new Error(data.error || 'We couldn’t save your details. Please try again.');
+        if (!data.preview) {
+          emailCapture.current={id:data.emailContactId,token:data.emailContactToken,email:contact.email,firstName,lastName};
+          trackLeadOnce(submissionId.current,'Sales Leak Squeeze Page');
+        }
+      }
+      // Changing email identity requires a fresh verified contact at the phone step.
+      ghlContactId.current='';
+      ghlContactToken.current='';
+      try {localStorage.removeItem(`pb_ghl_contact_${submissionId.current}`);} catch {}
+      answered('contact');
+      setView('phone');
+    } catch (caught) {setError(caught instanceof Error?caught.message:'We couldn’t save your details. Please try again.');}
+    finally {setBusy(false);}
+  }
+
   async function saveSqueeze(event: FormEvent) {
     event.preventDefault();
     if (heroPreview) { setError('This preview is for review. Open the live assessment to submit your details.'); return; }
@@ -557,7 +587,8 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
       try {
         const response = await fetch('/api/leads/contact', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: submissionId.current, name: fullName, email: contact.email, phone, phoneProof: proof, consent: contact.consent, marketing: false, website: contact.website, answers }),
+          body: JSON.stringify({ id: submissionId.current, name: fullName, firstName,lastName,email: contact.email, phone, phoneProof: proof, consent: contact.consent, marketing: false, website: contact.website, answers,
+            emailContactId:emailCapture.current?.id,emailContactToken:emailCapture.current?.token }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'We couldn’t save your contact details. Please try again.');
@@ -572,7 +603,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
         setBusy(false);
       }
     }
-    answered('contact');
+    answered('phone');
     track('sales_leak_squeeze_details_complete');
     await submit(phone, proof);
   }
@@ -602,7 +633,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
       phoneProof.current = '';
       setVerificationPhone(phone);
       setVerificationCode('');
-      answered('contact');
+      answered(squeeze ? 'phone' : 'contact');
       setView('phone-verify');
       return true;
     } catch (caught) {
@@ -724,7 +755,8 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
 
   function back() {
     setError('');
-    if (view === 'phone-verify') { phoneProof.current = ''; setView('contact'); }
+    if (view === 'phone-verify') { phoneProof.current = ''; setView(squeeze ? 'phone' : 'contact'); }
+    else if (view === 'phone') setView('contact');
     else if (view === 'name') { setQuestionIndex(1); setView('quiz'); }
     else if (view === 'company') setView('name');
     else if (view === 'quiz' && questionIndex === 0) setView(squeeze ? 'squeeze' : 'intro');
@@ -737,7 +769,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
   }
 
   return (
-    <main className={squeeze && (view === 'squeeze' || view === 'contact') ? 'site-shell squeeze-entry-page' : 'site-shell'}>
+    <main className={squeeze && (view === 'squeeze' || isContactStep) ? 'site-shell squeeze-entry-page' : 'site-shell'}>
       {preview && <div className="preview-note"><ShieldCheck size={14}/> Safe preview — details are validated but not stored or sent.</div>}
       <header className="topbar"><Brand /><div className="header-trust"><ShieldCheck size={16}/><span>Private business assessment</span></div></header>
       <div className="calendar-preload" aria-hidden="true">
@@ -780,10 +812,10 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
         <button className="primary-cta sticky-sales-cta" onClick={begin}>{heroCta} <ArrowRight size={19}/></button>
       )}
 
-      {squeeze && (view === 'squeeze' || view === 'contact') && (
+      {squeeze && (view === 'squeeze' || isContactStep) && (
         <>
         <section className={reviewHero ? 'assessment-shell squeeze-shell squeeze-review' : 'assessment-shell squeeze-shell'}>
-          <Progress current={view === 'contact' ? totalSteps : 0} total={totalSteps}/>
+          <Progress current={view === 'contact' ? totalSteps-1 : view === 'phone' ? totalSteps : 0} total={totalSteps}/>
           <div className="split-card details-layout">
             {reviewHero ? <aside className="squeeze-coach">
               <Image src="/paul-pipeline-review.webp" alt="Paul Broome" width={510} height={510} sizes="(max-width:900px) 88px, 38vw" priority />
@@ -794,32 +826,33 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
               <div className="mini-visual"><RevenueLeakGraphic /></div>
               <p className="step-label">Private sales assessment</p>
               <h2>Find the leak costing your business sales.</h2>
-              <p>{view === 'contact' ? 'Paul can use your answers to identify where your sales conversations may be losing value.' : 'Take the short assessment to reveal where your sales conversations may be losing value.'}</p>
+              <p>{isContactStep ? 'Paul can use your answers to identify where your sales conversations may be losing value.' : 'Take the short assessment to reveal where your sales conversations may be losing value.'}</p>
               <div className="secure-note"><LockKeyhole size={17}/><span>Your details stay private. No spam or hard sell.</span></div>
             </aside>}
             <div className="form-panel">
               <div className="squeeze-intro">
-              <p className="eyebrow compact"><span/> {view === 'contact' ? 'YOUR PERSONALISED ANALYSIS' : reviewHero ? 'FOR UK HOME IMPROVEMENT BUSINESSES' : 'START YOUR ASSESSMENT'}</p>
-              <h1 ref={headingRef} tabIndex={-1}>{view === 'contact' ? 'Where should we send your personalised sales analysis?' : reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
+              <p className="eyebrow compact"><span/> {isContactStep ? 'YOUR PERSONALISED ANALYSIS' : reviewHero ? 'FOR UK HOME IMPROVEMENT BUSINESSES' : 'START YOUR ASSESSMENT'}</p>
+              <h1 ref={headingRef} tabIndex={-1}>{view === 'phone' ? 'What’s the best number to reach you?' : view === 'contact' ? 'Where should we send your personalised sales analysis?' : reviewHero ? <>Turn more of your quotes into <em>signed jobs.</em></> : 'How well are you converting the leads you already have?'}</h1>
               </div>
-              {view === 'contact' ? <p className="squeeze-lead">Enter your details so Paul can follow up with feedback on your answers, sent directly to you.</p> : reviewHero ? <div className="squeeze-lead squeeze-review-copy">
+              {isContactStep ? <p className="squeeze-lead">{view === 'phone' ? 'Your name and email have been saved. Add your phone number to finish. We may send a code to verify it.' : 'Enter your details so Paul can follow up with feedback on your answers, sent directly to you.'}</p> : reviewHero ? <div className="squeeze-lead squeeze-review-copy">
                 <p>Take the two-minute sales assessment to identify bottlenecks in your sales process.</p>
                 <p>See what you could improve to increase the cash you collect each month, without increasing your ad spend.</p>
               </div> : <p className="squeeze-lead">Take this short assessment informed by Paul Broome’s 43+ years in home improvement sales and more than 4,000 deals personally closed.</p>}
               {view === 'squeeze' ? <div className="squeeze-start">
                 <button ref={squeezeSubmitRef} className="primary-cta" type="button" onClick={begin}>Start my assessment <ArrowRight size={19}/></button>
                 <p className="microcopy"><Clock3 size={15}/> Around 2 minutes</p>
-              </div> : <form className="details-form squeeze-form" onSubmit={saveSqueeze}>
+              </div> : <form className="details-form squeeze-form" onSubmit={view === 'contact' ? saveEmailDetails : saveSqueeze}>
+                {view === 'contact' ? <>
                 <label><span>First name *</span><input ref={squeezeNameRef} required minLength={2} autoFocus={!reviewHero} autoComplete="given-name" value={contact.firstName} onChange={e => setContact({...contact, firstName:e.target.value})} placeholder="e.g. David" /></label>
                 <label><span>Last name *</span><input required minLength={2} autoComplete="family-name" value={contact.lastName} onChange={e => setContact({...contact, lastName:e.target.value})} placeholder="e.g. Smith" /></label>
-                <label><span>Email *</span><input required type="email" autoComplete="email" value={contact.email} onChange={e => setContact({...contact, email:e.target.value})} placeholder="you@company.co.uk" /></label>
-                <label><span>Phone *</span>{phoneField}</label>
+                <label className="email-step-field"><span>Email *</span><input required type="email" autoComplete="email" value={contact.email} onChange={e => setContact({...contact, email:e.target.value})} placeholder="you@company.co.uk" /></label>
+                </> : <label className="phone-step-field"><span>Phone *</span>{phoneField}</label>}
                 <label className="honey" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={contact.website} onChange={e => setContact({...contact, website:e.target.value})}/></label>
                 {error && <p className="form-error" role="alert">{error}</p>}
-                <button ref={squeezeSubmitRef} className="primary-cta" type="submit" disabled={busy}>{busy ? 'Saving your details…' : <>Send my personalised analysis <ArrowRight size={19}/></>}</button>
-                <label className="check-row"><input required type="checkbox" checked={contact.consent} onChange={e => setContact({...contact, consent:e.target.checked})}/><span>Paul Broome Sales Mastery may contact me about my assessment and enquiry.</span></label>
+                <button ref={squeezeSubmitRef} className="primary-cta" type="submit" disabled={busy}>{busy ? 'Saving your details…' : <>{view === 'contact' ? 'Save my details and continue' : 'Finish my assessment'} <ArrowRight size={19}/></>}</button>
+                {view === 'contact' && <label className="check-row"><input required type="checkbox" checked={contact.consent} onChange={e => setContact({...contact, consent:e.target.checked})}/><span>Paul Broome Sales Mastery may contact me about my assessment and enquiry.</span></label>}
               </form>}
-              {view === 'contact' && <button type="button" className="back-link" onClick={back} disabled={busy}><ArrowLeft size={17}/> Back to my answers</button>}
+              {isContactStep && <button type="button" className="back-link" onClick={back} disabled={busy}><ArrowLeft size={17}/> {view === 'phone' ? 'Back to my email details' : 'Back to my answers'}</button>}
             </div>
           </div>
         </section>
@@ -839,7 +872,7 @@ export default function Funnel({ preview, squeeze = false, heroArm, heroPreview 
               <div className="mini-visual"><RevenueLeakGraphic /></div>
               <p className="step-label">One quick check</p>
               <h2>Keep your assessment connected to you.</h2>
-              <p>We’ll check your number before saving your details and continuing.</p>
+              <p>We’ll check your number before adding it to your contact details and continuing.</p>
               <div className="secure-note"><LockKeyhole size={17}/><span>Your code is only used to verify this phone number.</span></div>
             </aside>
             <div className="form-panel">

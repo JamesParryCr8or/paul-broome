@@ -10,13 +10,13 @@ test('UTM attribution survives retries and filters agree across cohorts, steps, 
   try {
     await db.executeMultiple(readFileSync('database/funnel_analytics.sql', 'utf8'));
     const session = crypto.randomUUID();
-    const base = { session, journey:'squeeze' as const, version:'squeeze-sector-b' as const };
+    const base = { session, journey:'squeeze' as const, version:'squeeze-email-b' as const };
     const attribution = { utm_source:'facebook', utm_medium:'paid_social', utm_campaign:'Scale & grow', utm_content:'portrait', utm_term:'roofing' };
     await writeProgress(db, { ...base, event:'session_start' });
     await writeProgress(db, { ...base, event:'question_view', question:'contact', attribution });
     await writeProgress(db, { ...base, event:'question_answer', question:'contact', attribution:{utm_source:'different'} });
     await writeProgress(db, { ...base, event:'question_view', question:'sector' });
-    await writeProgress(db, { session:crypto.randomUUID(), journey:'squeeze', version:'squeeze-sector-a', event:'question_view', question:'contact', attribution });
+    await writeProgress(db, { session:crypto.randomUUID(), journey:'squeeze', version:'squeeze-email-a', event:'question_view', question:'contact', attribution });
     await writeProgress(db, { session:crypto.randomUUID(), journey:'squeeze', event:'question_view', question:'contact' });
     const filters = reportFilters(new URLSearchParams({period:'all', ...attribution}));
     let report = await readReport(db,filters);

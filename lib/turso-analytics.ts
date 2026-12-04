@@ -1,7 +1,7 @@
 import { createClient, type Client, type InStatement } from '@libsql/client/web';
 import { z } from 'zod';
 import { steps } from './funnel-analytics';
-import { heroVersions, squeezeVersions, contactFirstVersions } from './homepage-test';
+import { heroVersions, squeezeVersions, sectorFirstVersions, contactFirstVersions } from './homepage-test';
 
 let client: Client | undefined;
 export function analyticsDb() {
@@ -15,7 +15,7 @@ export const eventSchema = z.object({
   session: z.string().uuid(), journey: z.enum(['homepage', 'squeeze', 'diagnostic']),
   event: z.enum(['session_start', 'question_view', 'question_answer', 'funnel_complete']),
   question: z.string().max(40).optional(), source: z.string().max(120).nullish(), campaign: z.string().max(120).nullish(),
-  version: z.enum([heroVersions.a, heroVersions.b, squeezeVersions.a, squeezeVersions.b, contactFirstVersions.a, contactFirstVersions.b]).optional(),
+  version: z.enum([heroVersions.a, heroVersions.b, squeezeVersions.a, squeezeVersions.b, sectorFirstVersions.a, sectorFirstVersions.b, contactFirstVersions.a, contactFirstVersions.b]).optional(),
   attribution: z.object({
     utm_source: z.string().trim().max(120).optional(), utm_medium: z.string().trim().max(120).optional(),
     utm_campaign: z.string().trim().max(120).optional(), utm_content: z.string().trim().max(120).optional(),
@@ -24,7 +24,7 @@ export const eventSchema = z.object({
 }).strict().refine(({ question, event, journey }) => event.startsWith('question_')
   ? steps[journey].some(step => step.id === question) : question === undefined)
   .refine(({ journey, version }) => !version || (journey === 'homepage' && (version === heroVersions.a || version === heroVersions.b))
-    || (journey === 'squeeze' && [squeezeVersions.a, squeezeVersions.b, contactFirstVersions.a, contactFirstVersions.b].some(value => value === version)));
+    || (journey === 'squeeze' && [squeezeVersions.a, squeezeVersions.b, sectorFirstVersions.a, sectorFirstVersions.b, contactFirstVersions.a, contactFirstVersions.b].some(value => value === version)));
 
 export async function writeProgress(db: Client, payload: z.infer<typeof eventSchema>) {
   const { session, journey, event, question, source, campaign } = payload;
